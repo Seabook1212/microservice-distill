@@ -1,12 +1,12 @@
-# 真实数据 Smoke 验证报告
+# Real-Data Smoke Test Report
 
-日期：2026-12-05（Asia/Shanghai）。环境：Intel Mac，Python 3.12，PyTorch 2.2.2，PyG 2.8.1，CPU。确切依赖见 `requirements-lock.txt`。当前仓库原为空，未找到论文正文/已有代码；实现依据用户给定的 Teacher 规格。所有原始数据保持不变。
+Date: 2026-12-05 (Asia/Shanghai). Environment: Intel Mac, Python 3.12, PyTorch 2.2.2, PyG 2.8.1, CPU. Exact dependencies are recorded in `requirements-lock.txt`. The repository was initially empty, with no paper manuscript or existing implementation available. This implementation follows the supplied Teacher specification. All source data remains unchanged.
 
-## 实际完成阶段
+## Completed stages
 
-两个应用均完成：读取全部本地批次及正常压缩包 → 每故障批次/正常时间组取最早 3 个有效真实窗口 → 构图与训练集归一化 → 训练 1 epoch → 保存 best.pt → 在新进程加载 checkpoint → 固定验证阈值评估测试窗口 → 输出异常概率、告警和服务排名。TT 完成 2 次优化器更新，SN 完成 1 次。没有进行完整窗口训练、超参数搜索、CUDA 测试或论文结果复现。
+Both applications completed the following pipeline: read all local runs and normal-run archives; select the first three valid real-data windows per fault run or normal time group; construct graphs and fit training-set normalization; train for one epoch; save `best.pt`; load the checkpoint in a new process; evaluate test windows using the fixed validation threshold; and output anomaly probabilities, alerts, and service rankings. TT completed two optimizer updates and SN completed one. Full-window training, hyperparameter search, CUDA testing, and reproduction of published results were not performed.
 
-| 应用/集合 | 窗口 | 正/负 | 独立注入事件 | 有效定位窗口 |
+| Application/split | Windows | Positive/negative | Independent injection events | Valid localization windows |
 |---|---:|---:|---:|---:|
 | TT train | 21 | 15/6 | 5 | 15 |
 | TT val | 12 | 6/6 | 2 | 6 |
@@ -15,41 +15,41 @@
 | SN val | 12 | 3/9 | 2 | 0 |
 | SN test | 12 | 3/9 | 2 | 3 |
 
-完整本地源记录：TT 9 个故障批次、81 个事件、2 个正常批次；SN 4 个故障批次、36 个事件、3 个正常批次。本次缓存只覆盖 TT 9、SN 8 个事件，不是全部源事件。窗口重复覆盖同一事件，不能把窗口数当独立实验次数。故障批次严格隔离；正常数据按不重叠时间组切分，仍有同运行负载相关性。
+The complete local source records contain nine fault runs, 81 events, and two normal runs for TT, and four fault runs, 36 events, and three normal runs for SN. The smoke caches cover only nine TT events and eight SN events. Multiple windows cover the same event, so window counts must not be interpreted as independent experimental trials. Fault runs are strictly isolated across splits. Normal data uses non-overlapping time groups, which still retain within-run workload correlations.
 
-TT 训练根因分别 ts-food、ts-user、ts-route-plan、ts-train、ts-basic（均为 `-service`，每服务 3 窗口）；验证 ts-food-map、ts-station 各 3；测试 ts-preserve、ts-auth 各 3。SN 训练 text/post-storage 各 3；测试 compose-post 3。SN 验证 3 个异常窗口均来自无法确认映射的 nginx-thrift，检测标签有效，定位 target=-1；验证定位指标为 null（分母 0），未伪造映射。
+TT training root causes are `ts-food`, `ts-user`, `ts-route-plan`, `ts-train`, and `ts-basic` (all with the `-service` suffix), with three windows per service. Validation includes three windows each for `ts-food-map` and `ts-station`; testing includes three each for `ts-preserve` and `ts-auth`. SN training includes three windows each for `text-service` and `post-storage-service`, and testing includes three for `compose-post-service`. All three anomalous SN validation windows refer to `nginx-thrift`, whose service mapping could not be confirmed. Their detection labels remain valid, while localization uses `target=-1`. Validation localization metrics are `null` because their denominator is zero; no service mapping was assumed.
 
-## 测试集结果（仅用于验证链路）
+## Test results: pipeline validation only
 
-| 应用 | Precision | Recall | F1 | PR-AUC(AP) | 固定阈值 | 定位分母 |
+| Application | Precision | Recall | F1 | PR-AUC(AP) | Fixed threshold | Localization denominator |
 |---|---:|---:|---:|---:|---:|---:|
 | TT | 1.000 | 1.000 | 1.000 | 1.000 | 0.603068 | 6 |
 | SN | 1.000 | 0.667 | 0.800 | 1.000 | 0.446324 | 3 |
 
-| 应用/口径 | Top-1 | Top-3 | Top-5 | MRR |
+| Application/evaluation scope | Top-1 | Top-3 | Top-5 | MRR |
 |---|---:|---:|---:|---:|
-| TT 全部有效异常 | 1.000 | 1.000 | 1.000 | 1.000 |
-| TT 检测告警且定位成功 | 1.000 | 1.000 | 1.000 | 1.000 |
-| SN 全部有效异常 | 0.667 | 0.667 | 1.000 | 0.750 |
-| SN 检测告警且定位成功 | 0.667 | 0.667 | 0.667 | 0.667 |
+| TT: all valid anomalous windows | 1.000 | 1.000 | 1.000 | 1.000 |
+| TT: detection-gated localization | 1.000 | 1.000 | 1.000 | 1.000 |
+| SN: all valid anomalous windows | 0.667 | 0.667 | 1.000 | 0.750 |
+| SN: detection-gated localization | 0.667 | 0.667 | 0.667 | 0.667 |
 
-两种定位口径使用同一批异常窗口作分母。gated MRR 对漏报贡献 0。测试集各包含 2 个注入事件。仅每组最早几个窗口，偏向先注入的故障；TT 的满分不能作为泛化结论。PR-AUC(AP) 是 average precision，不是梯形积分。
+Both localization scopes use the same anomalous windows as their denominator. Missed detections contribute zero to gated MRR. Each test split contains two injection events. Selecting only the earliest windows in each group biases the sample toward faults injected first; TT's perfect scores do not establish generalization. PR-AUC(AP) denotes average precision, not trapezoidal integration.
 
-训练检测/定位损失：TT 0.65269 / 3.28450，定位有效数 15；SN 0.67966 / 2.60704，定位有效数 6。前向 CPU 累计耗时 TT 约 0.0100 秒、SN 0.0078 秒（各 12 窗口，不含读盘和特征构建，非严格性能基准）。
+Training detection/localization losses were 0.65269 / 3.28450 for TT, with 15 valid localization samples, and 0.67966 / 2.60704 for SN, with six valid localization samples. Total CPU forward time was approximately 0.0100 seconds for TT and 0.0078 seconds for SN, each over 12 windows. These timings exclude disk reads and feature construction and are not a rigorous performance benchmark.
 
-## 数据审计与限制
+## Data audit and limitations
 
-- 指标每特征覆盖率均为 100%。TT test 日志时间片覆盖约 4.06%，入站调用覆盖约 2.80%，出站约 2.16%；SN test 日志约 33.33%，入站约 80.44%，出站约 38.19%。这些是服务×时间片中有观测的比例，不是服务故障率。具体逐特征覆盖和逐批时间范围见 `tt-audit.json`、`sn-audit.json`。
-- SN trace 未提供可用 error/status，因此入/出错误率观测覆盖为 0。不能把缺失解释成零错误；timeout 也只在明确标记时有效。
-- TT 45 个窗口中有 1 个真实无边窗口，仍可训练/推理；TT 最大 20 条消息边，SN 最大 32 条。每窗口分别 27/12 节点，12 时间片，34 个节点输入维度，9 个边特征。
-- 原始 trace 导出存在重复：TT 14901、SN 62515 条重复 trace 记录；逐批核查重复 trace 的 span ID 集合，差异数都为 0（`trace-dedup-audit.json`）。按 traceID 去重，再以跨服务 CHILD_OF 构建调用，避免重复 client/server 计数。
-- TT 1246、SN 537 条 CHILD_OF 引用缺失父 span，不猜测补边。候选目录外的直接跨服务调用计数均为 0。导出中有运行区间外的历史 trace，按校正后完成时间排除，审计同时保留全部/区间内计数。
-- 本次遍历至 smoke 截断点丢弃：TT 边界 9；SN 边界 12、多事件 4。这些不是完整窗口枚举的丢弃总数。单根因无法映射：SN val 3；有效窗口均有已知正常或注入标签。无用户影响标签。
-- 待确认字段：采集工具原时区配置；CPU/网络列的原始单位及预聚合语义；SN `socialnetwork-nginx-thrift-1` 与 `nginx-web-server` 的部署对应关系。未将此别名自动等同。正常段切分的相关性、遥测稀疏和缺失父 span 均限制结果解释。
+- All metric features have 100% observation coverage. In TT test windows, log-slice coverage is approximately 4.06%, inbound-call coverage 2.80%, and outbound-call coverage 2.16%. In SN test windows, the corresponding values are approximately 33.33%, 80.44%, and 38.19%. These are fractions of service/time-slice pairs with observations, not service failure rates. Per-feature coverage and per-run time ranges are in `tt-audit.json` and `sn-audit.json`.
+- SN traces have no usable error/status fields, so observed coverage of inbound/outbound error rates is zero. Missing fields do not imply zero errors. Timeout features are likewise valid only when explicitly marked.
+- One of the 45 TT windows has no call edges and still supports training and inference. The maximum message-edge count per window is 20 for TT and 32 for SN. Each window has 27 nodes for TT or 12 for SN, 12 time slices, 34 node input dimensions, and nine edge features.
+- Raw exports contain 14901 duplicate trace records for TT and 62515 for SN. Comparing the span ID sets of duplicate traces within each run found zero differences in both datasets (`trace-dedup-audit.json`). Records are deduplicated by `traceID`, and calls are then constructed from cross-service `CHILD_OF` relationships to avoid duplicate client/server counts.
+- There are 1246 TT and 537 SN `CHILD_OF` references with missing parent spans. No edges are inferred for them. Both datasets have zero observed direct cross-service calls outside the candidate catalog. Exports include historical traces outside the run interval; these are excluded using corrected completion timestamps. The audit retains both total and in-run call counts.
+- Windows discarded before the smoke cutoff: nine boundary windows for TT; 12 boundary windows and four multiple-event windows for SN. These are not discard totals for a full window enumeration. Three SN validation windows have an unmapped single root cause. Every retained window has either a known-normal or fault-injection label. No user-impact labels are available.
+- Fields still requiring confirmation: the original collection timezone settings; CPU/network column units and upstream aggregation semantics; and the deployment mapping between SN's `socialnetwork-nginx-thrift-1` and `nginx-web-server`. These names are not automatically treated as aliases. Correlations between normal segments, sparse telemetry, and missing parent spans limit interpretation of the results.
 
-## 实际执行的主要命令
+## Commands executed
 
-依赖安装先遇到系统 Python 3.13 无 Intel Mac torch wheel 和证书链问题，最终成功命令：
+Dependency installation initially encountered certificate-chain issues and the absence of an Intel Mac PyTorch wheel for the system's Python 3.13. The successful setup commands were:
 
 ```bash
 /opt/anaconda3/bin/python -m venv --clear .venv
@@ -58,7 +58,7 @@ TT 训练根因分别 ts-food、ts-user、ts-route-plan、ts-train、ts-basic（
 .venv/bin/python -m pytest -q
 ```
 
-以下命令对 `app=tt` 和 `app=sn` 分别执行（实际分别启动两个进程，预处理和训练日志重定向到 `/tmp/<app>-preprocess.log`、`/tmp/<app>-train.log`）：
+The following commands were executed separately for `app=tt` and `app=sn`. The two application pipelines ran in separate processes, with preprocessing and training logs redirected to `/tmp/<app>-preprocess.log` and `/tmp/<app>-train.log`:
 
 ```bash
 .venv/bin/python -m teacher.cli preprocess --config configs/$app.json --cache artifacts/$app-smoke --limit-per-group 3
@@ -67,16 +67,16 @@ TT 训练根因分别 ts-food、ts-user、ts-route-plan、ts-train、ts-basic（
 .venv/bin/python -m teacher.cli evaluate --cache artifacts/$app-smoke --checkpoint artifacts/$app-smoke-model/best.pt --output artifacts/$app-smoke-results --device cpu
 ```
 
-最终 `pytest`：5 passed；仅 PyTorch 2.2 的 Python AST 弃用警告。真实缓存校验：45/39 窗口全部通过，事件与跨集合遥测不重叠、原始/反向边对齐、混合 batch 无跨图边、归一化训练均值一致。测试覆盖有限损失、缺失模态、无有效定位标签、候选屏蔽、边界因果性、流式 GRU 与固定窗口一致性，以及 gated 评估分母。
+Final `pytest` result: **5 passed**, with only Python AST deprecation warnings from PyTorch 2.2. All 45 TT and 39 SN cached windows passed integrity validation: no events or telemetry intervals overlap across splits, original/reverse edges align, mixed batches have no cross-graph edges, and training normalization means are consistent. Tests cover finite losses, missing modalities, batches without valid localization labels, candidate masking, causal time boundaries, equivalence of streaming and fixed-window GRU encoding, and detection-gated evaluation denominators.
 
-新环境可用 `bash scripts/smoke.sh` 一键复现；现有缓存拒绝覆盖，重跑请使用新缓存目录。完整训练命令见 README（去掉 limit，并使用新目录）。
+On a fresh setup, run `bash scripts/smoke.sh` to reproduce the pipeline. Existing caches are not overwritten; use fresh cache directories for another run. Full training commands are in the README: omit the smoke limit and use new directories.
 
-## 交付文件
+## Deliverables
 
-- `teacher/data.py`：TT/SN 适配器、只读解包、流式 trace、窗口/图、标签与缓存、规范化。
-- `teacher/model.py`：GRU、残差 Edge-Aware GATv2、监督头和蒸馏输出接口。
-- `teacher/cli.py`：预处理/训练/评估命令，验证阈值和 checkpoint。
-- `teacher/validate.py`、`tests/test_teacher.py`：真实缓存与关键模型语义校验。
-- `configs/tt.json`、`configs/sn.json`、依赖清单、脚本及 README。
-- `reports/`：本报告、完整审计、训练历史、评估 JSON、测试输出。
-- `artifacts/{tt,sn}-smoke-model/best.pt`：实际 checkpoint；`artifacts/{tt,sn}-smoke-results/predictions.json`：全部测试概率与服务排名。大缓存/模型/解包副本通过 `.gitignore` 排除；报告与源码可纳入 Git。
+- `teacher/data.py`: TT/SN adapters, archive extraction without modifying source files, streaming trace parsing, windows and graphs, labels, caching, and normalization.
+- `teacher/model.py`: GRU, residual edge-aware GATv2, supervised heads, and output interfaces for future distillation.
+- `teacher/cli.py`: preprocessing, training, and evaluation commands, validation thresholds, and checkpoints.
+- `teacher/validate.py` and `tests/test_teacher.py`: real-cache integrity checks and tests of core model semantics.
+- `configs/tt.json`, `configs/sn.json`, dependency manifests, scripts, and the README.
+- `reports/`: this report, complete audits, training histories, evaluation JSON files, and test output.
+- `artifacts/{tt,sn}-smoke-model/best.pt`: actual trained checkpoints. `artifacts/{tt,sn}-smoke-results/predictions.json`: all test probabilities and service rankings. Large caches, models, and extracted copies are excluded by `.gitignore`; reports and source code can be tracked in Git.
