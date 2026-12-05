@@ -1,0 +1,26 @@
+[
+  {
+    "epoch": 0,
+    "detection_loss": 0.6796610355377197,
+    "localization_loss": 2.607037305831909,
+    "localization_samples": 6,
+    "validation": {
+      "windows": 12,
+      "positive": 3,
+      "threshold": 0.44632402062416077,
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1": 1.0,
+      "pr_auc_ap": 1.0,
+      "localization_denominator": 0,
+      "mrr": null,
+      "gated_mrr": null,
+      "top1": null,
+      "gated_top1": null,
+      "top3": null,
+      "gated_top3": null,
+      "top5": null,
+      "gated_top5": null
+    }
+  }
+]

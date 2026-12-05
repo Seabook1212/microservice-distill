@@ -1,0 +1,23 @@
+{
+  "windows": 12,
+  "positive": 3,
+  "threshold": 0.44632402062416077,
+  "precision": 1.0,
+  "recall": 0.6666666666666666,
+  "f1": 0.8,
+  "pr_auc_ap": 1.0,
+  "localization_denominator": 3,
+  "mrr": 0.75,
+  "gated_mrr": 0.6666666666666666,
+  "top1": 0.6666666666666666,
+  "gated_top1": 0.6666666666666666,
+  "top3": 0.6666666666666666,
+  "gated_top3": 0.6666666666666666,
+  "top5": 1.0,
+  "gated_top5": 0.6666666666666666,
+  "independent_events": 2,
+  "forward_seconds": 0.007772682001814246,
+  "peak_cuda_bytes": null,
+  "checkpoint_epoch": 0,
+  "smoke_limit_per_group": 3
+}

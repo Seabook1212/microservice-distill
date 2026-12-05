@@ -1,0 +1,689 @@
+{
+  "runs": {
+    "SN.2022-04-17T181245D2022-04-17T183616": {
+      "cross_service_calls": 7641,
+      "missing_parent": 28,
+      "duplicate_trace": 6782,
+      "bounds": [
+        1650161565.787468,
+        1650162976.077176
+      ],
+      "source_fault_events": 9,
+      "fault_record": "/Users/zhangfan/Downloads/studying_abroad/doctor/doctor_reports/dataset sample/SN Dataset/data/SN.fault-2022-04-17T181245D2022-04-17T183616.json",
+      "metric_ranges": {
+        "post-storage-service": [
+          1650161565.0,
+          1650162975.0,
+          1.0
+        ],
+        "unique-id-service": [
+          1650161565.0,
+          1650162975.0,
+          1.0
+        ],
+        "media-service": [
+          1650161565.0,
+          1650162975.0,
+          1.0
+        ],
+        "text-service": [
+          1650161565.0,
+          1650162975.0,
+          1.0
+        ],
+        "compose-post-service": [
+          1650161565.0,
+          1650162975.0,
+          1.0
+        ],
+        "url-shorten-service": [
+          1650161565.0,
+          1650162975.0,
+          1.0
+        ],
+        "home-timeline-service": [
+          1650161565.0,
+          1650162975.0,
+          1.0
+        ],
+        "user-service": [
+          1650161565.0,
+          1650162975.0,
+          1.0
+        ],
+        "user-mention-service": [
+          1650161565.0,
+          1650162975.0,
+          1.0
+        ],
+        "user-timeline-service": [
+          1650161565.0,
+          1650162975.0,
+          1.0
+        ],
+        "social-graph-service": [
+          1650161565.0,
+          1650162975.0,
+          1.0
+        ],
+        "nginx-web-server": [
+          1650161565.0,
+          1650162975.0,
+          1.0
+        ]
+      },
+      "log_range": [
+        1650161570.477409,
+        1650162975.387337
+      ],
+      "logs_within_run": 10534,
+      "call_range": [
+        1650161395.980649,
+        1650162975.372151
+      ],
+      "calls_within_run": 7177
+    },
+    "SN.2022-04-17T183729D2022-04-17T190100": {
+      "cross_service_calls": 7582,
+      "duplicate_trace": 6629,
+      "missing_parent": 8,
+      "bounds": [
+        1650163049.89344,
+        1650164460.159563
+      ],
+      "source_fault_events": 9,
+      "fault_record": "/Users/zhangfan/Downloads/studying_abroad/doctor/doctor_reports/dataset sample/SN Dataset/data/SN.fault-2022-04-17T183729D2022-04-17T190100.json",
+      "metric_ranges": {
+        "post-storage-service": [
+          1650163049.0,
+          1650164459.0,
+          1.0
+        ],
+        "unique-id-service": [
+          1650163049.0,
+          1650164459.0,
+          1.0
+        ],
+        "media-service": [
+          1650163049.0,
+          1650164459.0,
+          1.0
+        ],
+        "text-service": [
+          1650163049.0,
+          1650164459.0,
+          1.0
+        ],
+        "compose-post-service": [
+          1650163049.0,
+          1650164459.0,
+          1.0
+        ],
+        "url-shorten-service": [
+          1650163049.0,
+          1650164459.0,
+          1.0
+        ],
+        "home-timeline-service": [
+          1650163049.0,
+          1650164459.0,
+          1.0
+        ],
+        "user-service": [
+          1650163049.0,
+          1650164459.0,
+          1.0
+        ],
+        "user-mention-service": [
+          1650163049.0,
+          1650164459.0,
+          1.0
+        ],
+        "user-timeline-service": [
+          1650163049.0,
+          1650164459.0,
+          1.0
+        ],
+        "social-graph-service": [
+          1650163049.0,
+          1650164459.0,
+          1.0
+        ],
+        "nginx-web-server": [
+          1650163049.0,
+          1650164459.0,
+          1.0
+        ]
+      },
+      "log_range": [
+        1650163050.16596,
+        1650164460.028713
+      ],
+      "logs_within_run": 10254,
+      "call_range": [
+        1650162729.03565,
+        1650164531.004808
+      ],
+      "calls_within_run": 6723
+    },
+    "SN.2022-04-17T190213D2022-04-17T192544": {
+      "cross_service_calls": 7099,
+      "duplicate_trace": 6132,
+      "missing_parent": 90,
+      "bounds": [
+        1650164533.807505,
+        1650165944.874139
+      ],
+      "source_fault_events": 9,
+      "fault_record": "/Users/zhangfan/Downloads/studying_abroad/doctor/doctor_reports/dataset sample/SN Dataset/data/SN.fault-2022-04-17T190213D2022-04-17T192544.json",
+      "metric_ranges": {
+        "post-storage-service": [
+          1650164533.0,
+          1650165943.0,
+          1.0
+        ],
+        "unique-id-service": [
+          1650164533.0,
+          1650165943.0,
+          1.0
+        ],
+        "media-service": [
+          1650164533.0,
+          1650165943.0,
+          1.0
+        ],
+        "text-service": [
+          1650164533.0,
+          1650165943.0,
+          1.0
+        ],
+        "compose-post-service": [
+          1650164533.0,
+          1650165943.0,
+          1.0
+        ],
+        "url-shorten-service": [
+          1650164533.0,
+          1650165943.0,
+          1.0
+        ],
+        "home-timeline-service": [
+          1650164533.0,
+          1650165943.0,
+          1.0
+        ],
+        "user-service": [
+          1650164533.0,
+          1650165943.0,
+          1.0
+        ],
+        "user-mention-service": [
+          1650164533.0,
+          1650165943.0,
+          1.0
+        ],
+        "user-timeline-service": [
+          1650164533.0,
+          1650165943.0,
+          1.0
+        ],
+        "social-graph-service": [
+          1650164533.0,
+          1650165943.0,
+          1.0
+        ],
+        "nginx-web-server": [
+          1650164533.0,
+          1650165943.0,
+          1.0
+        ]
+      },
+      "log_range": [
+        1650164540.001036,
+        1650165944.871402
+      ],
+      "logs_within_run": 9116,
+      "call_range": [
+        1650164113.707583,
+        1650165943.993241
+      ],
+      "calls_within_run": 6075
+    },
+    "SN.2022-04-17T192658D2022-04-17T195031": {
+      "cross_service_calls": 8483,
+      "missing_parent": 143,
+      "duplicate_trace": 7512,
+      "bounds": [
+        1650166018.384214,
+        1650167431.382238
+      ],
+      "source_fault_events": 9,
+      "fault_record": "/Users/zhangfan/Downloads/studying_abroad/doctor/doctor_reports/dataset sample/SN Dataset/data/SN.fault-2022-04-17T192658D2022-04-17T195031.json",
+      "metric_ranges": {
+        "post-storage-service": [
+          1650166018.0,
+          1650167430.0,
+          1.0
+        ],
+        "unique-id-service": [
+          1650166018.0,
+          1650167430.0,
+          1.0
+        ],
+        "media-service": [
+          1650166018.0,
+          1650167430.0,
+          1.0
+        ],
+        "text-service": [
+          1650166018.0,
+          1650167430.0,
+          1.0
+        ],
+        "compose-post-service": [
+          1650166018.0,
+          1650167430.0,
+          1.0
+        ],
+        "url-shorten-service": [
+          1650166018.0,
+          1650167430.0,
+          1.0
+        ],
+        "home-timeline-service": [
+          1650166018.0,
+          1650167430.0,
+          1.0
+        ],
+        "user-service": [
+          1650166018.0,
+          1650167430.0,
+          1.0
+        ],
+        "user-mention-service": [
+          1650166018.0,
+          1650167430.0,
+          1.0
+        ],
+        "user-timeline-service": [
+          1650166018.0,
+          1650167430.0,
+          1.0
+        ],
+        "social-graph-service": [
+          1650166018.0,
+          1650167430.0,
+          1.0
+        ],
+        "nginx-web-server": [
+          1650166018.0,
+          1650167430.0,
+          1.0
+        ]
+      },
+      "log_range": [
+        1650166020.049783,
+        1650167431.168617
+      ],
+      "logs_within_run": 10893,
+      "call_range": [
+        1650165393.658194,
+        1650167430.516868
+      ],
+      "calls_within_run": 7269
+    },
+    "SN.2022-04-20T182405D2022-04-20T184806": {
+      "cross_service_calls": 11920,
+      "missing_parent": 97,
+      "duplicate_trace": 11864,
+      "bounds": [
+        1650421445.66543,
+        1650422886.9702
+      ],
+      "source_fault_events": 0,
+      "fault_record": "/Users/zhangfan/Downloads/studying_abroad/doctor/doctor_reports/dataset sample/SN Dataset/no fault/SN.fault-2022-04-20T182405D2022-04-20T184806.json",
+      "metric_ranges": {
+        "post-storage-service": [
+          1650421445.0,
+          1650422885.0,
+          1.0
+        ],
+        "unique-id-service": [
+          1650421445.0,
+          1650422885.0,
+          1.0
+        ],
+        "media-service": [
+          1650421445.0,
+          1650422885.0,
+          1.0
+        ],
+        "text-service": [
+          1650421445.0,
+          1650422885.0,
+          1.0
+        ],
+        "compose-post-service": [
+          1650421445.0,
+          1650422885.0,
+          1.0
+        ],
+        "url-shorten-service": [
+          1650421445.0,
+          1650422885.0,
+          1.0
+        ],
+        "home-timeline-service": [
+          1650421445.0,
+          1650422885.0,
+          1.0
+        ],
+        "user-service": [
+          1650421445.0,
+          1650422885.0,
+          1.0
+        ],
+        "user-mention-service": [
+          1650421445.0,
+          1650422885.0,
+          1.0
+        ],
+        "user-timeline-service": [
+          1650421445.0,
+          1650422885.0,
+          1.0
+        ],
+        "social-graph-service": [
+          1650421445.0,
+          1650422885.0,
+          1.0
+        ],
+        "nginx-web-server": [
+          1650421445.0,
+          1650422885.0,
+          1.0
+        ]
+      },
+      "log_range": [
+        1650421450.586553,
+        1650422886.373948
+      ],
+      "logs_within_run": 17885,
+      "call_range": [
+        1650421445.578858,
+        1650422885.870895
+      ],
+      "calls_within_run": 11916
+    },
+    "SN.2022-04-21T105249D2022-04-21T111651": {
+      "cross_service_calls": 13599,
+      "missing_parent": 108,
+      "duplicate_trace": 12368,
+      "bounds": [
+        1650480769.933718,
+        1650482211.166176
+      ],
+      "source_fault_events": 0,
+      "fault_record": "/Users/zhangfan/Downloads/studying_abroad/doctor/doctor_reports/dataset sample/SN Dataset/no fault/SN.fault-2022-04-21T105249D2022-04-21T111651.json",
+      "metric_ranges": {
+        "post-storage-service": [
+          1650480769.0,
+          1650482210.0,
+          1.0
+        ],
+        "unique-id-service": [
+          1650480769.0,
+          1650482210.0,
+          1.0
+        ],
+        "media-service": [
+          1650480769.0,
+          1650482210.0,
+          1.0
+        ],
+        "text-service": [
+          1650480769.0,
+          1650482210.0,
+          1.0
+        ],
+        "compose-post-service": [
+          1650480769.0,
+          1650482210.0,
+          1.0
+        ],
+        "url-shorten-service": [
+          1650480769.0,
+          1650482210.0,
+          1.0
+        ],
+        "home-timeline-service": [
+          1650480769.0,
+          1650482210.0,
+          1.0
+        ],
+        "user-service": [
+          1650480769.0,
+          1650482210.0,
+          1.0
+        ],
+        "user-mention-service": [
+          1650480769.0,
+          1650482210.0,
+          1.0
+        ],
+        "user-timeline-service": [
+          1650480769.0,
+          1650482210.0,
+          1.0
+        ],
+        "social-graph-service": [
+          1650480769.0,
+          1650482210.0,
+          1.0
+        ],
+        "nginx-web-server": [
+          1650480769.0,
+          1650482210.0,
+          1.0
+        ]
+      },
+      "log_range": [
+        1650480770.191532,
+        1650482211.146266
+      ],
+      "logs_within_run": 17997,
+      "call_range": [
+        1650422711.784737,
+        1650482210.135184
+      ],
+      "calls_within_run": 12832
+    },
+    "SN.2022-04-21T153302D2022-04-21T155703": {
+      "cross_service_calls": 12174,
+      "missing_parent": 63,
+      "duplicate_trace": 11228,
+      "bounds": [
+        1650497582.034263,
+        1650499023.334172
+      ],
+      "source_fault_events": 0,
+      "fault_record": "/Users/zhangfan/Downloads/studying_abroad/doctor/doctor_reports/dataset sample/SN Dataset/no fault/SN.fault-2022-04-21T153302D2022-04-21T155703.json",
+      "metric_ranges": {
+        "post-storage-service": [
+          1650497582.0,
+          1650499022.0,
+          1.0
+        ],
+        "unique-id-service": [
+          1650497582.0,
+          1650499022.0,
+          1.0
+        ],
+        "media-service": [
+          1650497582.0,
+          1650499022.0,
+          1.0
+        ],
+        "text-service": [
+          1650497582.0,
+          1650499022.0,
+          1.0
+        ],
+        "compose-post-service": [
+          1650497582.0,
+          1650499022.0,
+          1.0
+        ],
+        "url-shorten-service": [
+          1650497582.0,
+          1650499022.0,
+          1.0
+        ],
+        "home-timeline-service": [
+          1650497582.0,
+          1650499022.0,
+          1.0
+        ],
+        "user-service": [
+          1650497582.0,
+          1650499022.0,
+          1.0
+        ],
+        "user-mention-service": [
+          1650497582.0,
+          1650499022.0,
+          1.0
+        ],
+        "user-timeline-service": [
+          1650497582.0,
+          1650499022.0,
+          1.0
+        ],
+        "social-graph-service": [
+          1650497582.0,
+          1650499022.0,
+          1.0
+        ],
+        "nginx-web-server": [
+          1650497582.0,
+          1650499022.0,
+          1.0
+        ]
+      },
+      "log_range": [
+        1650497590.230791,
+        1650499023.07934
+      ],
+      "logs_within_run": 17640,
+      "call_range": [
+        1650482176.323572,
+        1650499022.515077
+      ],
+      "calls_within_run": 11933
+    }
+  },
+  "dropped": {
+    "boundary": 12,
+    "multiple": 4
+  },
+  "summary": {
+    "train": {
+      "windows": 15,
+      "positive": 6,
+      "negative": 9,
+      "events": 4,
+      "localization": 6,
+      "root_causes": {
+        "text-service": 3,
+        "post-storage-service": 3
+      },
+      "statuses": {
+        "mapped": 6,
+        "normal": 9
+      },
+      "coverage": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.32037037909030913,
+        0.32037037909030913,
+        0.32037037909030913,
+        0.32037037909030913,
+        0.7486111134290695,
+        0.7486111134290695,
+        0.0,
+        0.3629629651705424,
+        0.3629629651705424,
+        0.0
+      ]
+    },
+    "val": {
+      "windows": 12,
+      "positive": 3,
+      "negative": 9,
+      "events": 2,
+      "localization": 0,
+      "root_causes": {},
+      "statuses": {
+        "unmapped": 3,
+        "normal": 9
+      },
+      "coverage": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.31250000931322575,
+        0.31250000931322575,
+        0.31250000931322575,
+        0.31250000931322575,
+        0.778356489764216,
+        0.778356489764216,
+        0.0,
+        0.36284722360627103,
+        0.36284722360627103,
+        0.0
+      ]
+    },
+    "test": {
+      "windows": 12,
+      "positive": 3,
+      "negative": 9,
+      "events": 2,
+      "localization": 3,
+      "root_causes": {
+        "compose-post-service": 3
+      },
+      "statuses": {
+        "mapped": 3,
+        "normal": 9
+      },
+      "coverage": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.3333333432674408,
+        0.3333333432674408,
+        0.3333333432674408,
+        0.3333333432674408,
+        0.8043981442848841,
+        0.8043981442848841,
+        0.0,
+        0.3819444477558136,
+        0.3819444477558136,
+        0.0
+      ]
+    }
+  }
+}

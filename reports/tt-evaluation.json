@@ -1,0 +1,23 @@
+{
+  "windows": 12,
+  "positive": 6,
+  "threshold": 0.6030679941177368,
+  "precision": 1.0,
+  "recall": 1.0,
+  "f1": 1.0,
+  "pr_auc_ap": 1.0,
+  "localization_denominator": 6,
+  "mrr": 1.0,
+  "gated_mrr": 1.0,
+  "top1": 1.0,
+  "gated_top1": 1.0,
+  "top3": 1.0,
+  "gated_top3": 1.0,
+  "top5": 1.0,
+  "gated_top5": 1.0,
+  "independent_events": 2,
+  "forward_seconds": 0.009985190001316369,
+  "peak_cuda_bytes": null,
+  "checkpoint_epoch": 0,
+  "smoke_limit_per_group": 3
+}

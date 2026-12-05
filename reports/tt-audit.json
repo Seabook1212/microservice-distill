@@ -1,0 +1,1850 @@
+{
+  "runs": {
+    "TT.2022-04-17T212101D2022-04-17T230842": {
+      "cross_service_calls": 1900,
+      "missing_parent": 169,
+      "duplicate_trace": 1091,
+      "bounds": [
+        1650172861.377429,
+        1650179322.905564
+      ],
+      "source_fault_events": 9,
+      "fault_record": "/Users/zhangfan/Downloads/studying_abroad/doctor/doctor_reports/dataset sample/TT Dataset/data/TT.fault-2022-04-17T212101D2022-04-17T230842.json",
+      "metric_ranges": {
+        "ts-travel-plan-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-user-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-order-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-notification-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-price-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-food-map-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-travel-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-basic-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-payment-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-order-other-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-inside-payment-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-contacts-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-seat-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-train-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-ticketinfo-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-auth-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-station-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-security-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-preserve-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-food-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-config-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-assurance-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-route-plan-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-verification-code-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-cancel-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-travel2-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ],
+        "ts-route-service": [
+          1650172861.0,
+          1650179321.0,
+          1.0
+        ]
+      },
+      "log_range": [
+        1650172921.447,
+        1650179267.325
+      ],
+      "logs_within_run": 8995,
+      "call_range": [
+        1650086702.878875,
+        1650179267.315361
+      ],
+      "calls_within_run": 1461
+    },
+    "TT.2022-04-18T102520D2022-04-18T121301": {
+      "cross_service_calls": 3494,
+      "duplicate_trace": 1858,
+      "missing_parent": 169,
+      "bounds": [
+        1650219920.52094,
+        1650226381.520086
+      ],
+      "source_fault_events": 9,
+      "fault_record": "/Users/zhangfan/Downloads/studying_abroad/doctor/doctor_reports/dataset sample/TT Dataset/data/TT.fault-2022-04-18T102520D2022-04-18T121301.json",
+      "metric_ranges": {
+        "ts-travel-plan-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-user-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-order-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-notification-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-price-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-food-map-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-travel-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-basic-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-payment-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-order-other-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-inside-payment-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-contacts-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-seat-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-train-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-ticketinfo-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-auth-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-station-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-security-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-preserve-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-food-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-config-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-assurance-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-route-plan-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-verification-code-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-cancel-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-travel2-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ],
+        "ts-route-service": [
+          1650219920.0,
+          1650226380.0,
+          1.0
+        ]
+      },
+      "log_range": [
+        1650219980.608,
+        1650226373.413
+      ],
+      "logs_within_run": 10916,
+      "call_range": [
+        1650086702.878875,
+        1650226373.39875
+      ],
+      "calls_within_run": 1824
+    },
+    "TT.2022-04-18T121515D2022-04-18T140256": {
+      "cross_service_calls": 3509,
+      "duplicate_trace": 1860,
+      "missing_parent": 136,
+      "bounds": [
+        1650226515.379123,
+        1650232976.33525
+      ],
+      "source_fault_events": 9,
+      "fault_record": "/Users/zhangfan/Downloads/studying_abroad/doctor/doctor_reports/dataset sample/TT Dataset/data/TT.fault-2022-04-18T121515D2022-04-18T140256.json",
+      "metric_ranges": {
+        "ts-travel-plan-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-user-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-order-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-notification-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-price-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-food-map-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-travel-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-basic-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-payment-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-order-other-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-inside-payment-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-contacts-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-seat-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-train-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-ticketinfo-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-auth-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-station-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-security-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-preserve-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-food-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-config-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-assurance-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-route-plan-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-verification-code-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-cancel-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-travel2-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ],
+        "ts-route-service": [
+          1650226515.0,
+          1650232975.0,
+          1.0
+        ]
+      },
+      "log_range": [
+        1650226575.389,
+        1650232944.566
+      ],
+      "logs_within_run": 10509,
+      "call_range": [
+        1650086702.878875,
+        1650232944.557148
+      ],
+      "calls_within_run": 1751
+    },
+    "TT.2022-04-18T150729D2022-04-18T165511": {
+      "cross_service_calls": 1863,
+      "missing_parent": 138,
+      "duplicate_trace": 1106,
+      "bounds": [
+        1650236849.405614,
+        1650243311.181531
+      ],
+      "source_fault_events": 9,
+      "fault_record": "/Users/zhangfan/Downloads/studying_abroad/doctor/doctor_reports/dataset sample/TT Dataset/data/TT.fault-2022-04-18T150729D2022-04-18T165511.json",
+      "metric_ranges": {
+        "ts-travel-plan-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-user-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-order-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-notification-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-price-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-food-map-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-travel-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-basic-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-payment-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-order-other-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-inside-payment-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-contacts-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-seat-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-train-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-ticketinfo-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-auth-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-station-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-security-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-preserve-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-food-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-config-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-assurance-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-route-plan-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-verification-code-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-cancel-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-travel2-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ],
+        "ts-route-service": [
+          1650236849.0,
+          1650243310.0,
+          1.0
+        ]
+      },
+      "log_range": [
+        1650236909.425,
+        1650240937.738
+      ],
+      "logs_within_run": 5663,
+      "call_range": [
+        1650086702.878875,
+        1650240573.174069
+      ],
+      "calls_within_run": 937
+    },
+    "TT.2022-04-18T165807D2022-04-18T184548": {
+      "cross_service_calls": 1905,
+      "missing_parent": 151,
+      "duplicate_trace": 1095,
+      "bounds": [
+        1650243487.937478,
+        1650249948.657332
+      ],
+      "source_fault_events": 9,
+      "fault_record": "/Users/zhangfan/Downloads/studying_abroad/doctor/doctor_reports/dataset sample/TT Dataset/data/TT.fault-2022-04-18T165807D2022-04-18T184548.json",
+      "metric_ranges": {
+        "ts-travel-plan-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-user-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-order-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-notification-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-price-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-food-map-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-travel-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-basic-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-payment-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-order-other-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-inside-payment-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-contacts-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-seat-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-train-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-ticketinfo-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-auth-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-station-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-security-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-preserve-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-food-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-config-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-assurance-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-route-plan-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-verification-code-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-cancel-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-travel2-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ],
+        "ts-route-service": [
+          1650243487.0,
+          1650249947.0,
+          1.0
+        ]
+      },
+      "log_range": [
+        1650243547.898,
+        1650249895.933
+      ],
+      "logs_within_run": 9713,
+      "call_range": [
+        1650086702.878875,
+        1650249895.924204
+      ],
+      "calls_within_run": 1589
+    },
+    "TT.2022-04-18T184759D2022-04-18T203539": {
+      "cross_service_calls": 1870,
+      "missing_parent": 148,
+      "duplicate_trace": 1104,
+      "bounds": [
+        1650250079.575701,
+        1650256539.950689
+      ],
+      "source_fault_events": 9,
+      "fault_record": "/Users/zhangfan/Downloads/studying_abroad/doctor/doctor_reports/dataset sample/TT Dataset/data/TT.fault-2022-04-18T184759D2022-04-18T203539.json",
+      "metric_ranges": {
+        "ts-travel-plan-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-user-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-order-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-notification-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-price-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-food-map-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-travel-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-basic-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-payment-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-order-other-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-inside-payment-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-contacts-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-seat-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-train-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-ticketinfo-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-auth-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-station-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-security-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-preserve-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-food-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-config-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-assurance-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-route-plan-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-verification-code-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-cancel-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-travel2-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ],
+        "ts-route-service": [
+          1650250079.0,
+          1650256538.0,
+          1.0
+        ]
+      },
+      "log_range": [
+        1650250139.586,
+        1650256492.059
+      ],
+      "logs_within_run": 10016,
+      "call_range": [
+        1650086702.878875,
+        1650256492.051171
+      ],
+      "calls_within_run": 1652
+    },
+    "TT.2022-04-18T203805D2022-04-18T222547": {
+      "cross_service_calls": 1852,
+      "missing_parent": 109,
+      "duplicate_trace": 1090,
+      "bounds": [
+        1650256685.50088,
+        1650263147.261765
+      ],
+      "source_fault_events": 9,
+      "fault_record": "/Users/zhangfan/Downloads/studying_abroad/doctor/doctor_reports/dataset sample/TT Dataset/data/TT.fault-2022-04-18T203805D2022-04-18T222547.json",
+      "metric_ranges": {
+        "ts-travel-plan-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-user-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-order-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-notification-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-price-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-food-map-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-travel-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-basic-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-payment-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-order-other-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-inside-payment-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-contacts-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-seat-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-train-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-ticketinfo-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-auth-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-station-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-security-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-preserve-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-food-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-config-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-assurance-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-route-plan-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-verification-code-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-cancel-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-travel2-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ],
+        "ts-route-service": [
+          1650256685.0,
+          1650263146.0,
+          1.0
+        ]
+      },
+      "log_range": [
+        1650256745.508,
+        1650263101.69
+      ],
+      "logs_within_run": 9804,
+      "call_range": [
+        1650104052.176899,
+        1650263101.682525
+      ],
+      "calls_within_run": 1615
+    },
+    "TT.2022-04-18T222801D2022-04-19T001541": {
+      "cross_service_calls": 1822,
+      "missing_parent": 110,
+      "duplicate_trace": 1091,
+      "bounds": [
+        1650263281.138775,
+        1650269741.722938
+      ],
+      "source_fault_events": 9,
+      "fault_record": "/Users/zhangfan/Downloads/studying_abroad/doctor/doctor_reports/dataset sample/TT Dataset/data/TT.fault-2022-04-18T222801D2022-04-19T001541.json",
+      "metric_ranges": {
+        "ts-travel-plan-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-user-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-order-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-notification-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-price-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-food-map-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-travel-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-basic-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-payment-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-order-other-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-inside-payment-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-contacts-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-seat-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-train-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-ticketinfo-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-auth-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-station-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-security-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-preserve-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-food-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-config-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-assurance-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-route-plan-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-verification-code-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-cancel-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-travel2-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ],
+        "ts-route-service": [
+          1650263281.0,
+          1650269740.0,
+          1.0
+        ]
+      },
+      "log_range": [
+        1650263341.119,
+        1650269691.871
+      ],
+      "logs_within_run": 9494,
+      "call_range": [
+        1650104052.176899,
+        1650269691.86321
+      ],
+      "calls_within_run": 1569
+    },
+    "TT.2022-04-19T001753D2022-04-19T020534": {
+      "cross_service_calls": 1792,
+      "missing_parent": 116,
+      "duplicate_trace": 1095,
+      "bounds": [
+        1650269873.164369,
+        1650276334.046788
+      ],
+      "source_fault_events": 9,
+      "fault_record": "/Users/zhangfan/Downloads/studying_abroad/doctor/doctor_reports/dataset sample/TT Dataset/data/TT.fault-2022-04-19T001753D2022-04-19T020534.json",
+      "metric_ranges": {
+        "ts-travel-plan-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-user-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-order-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-notification-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-price-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-food-map-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-travel-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-basic-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-payment-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-order-other-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-inside-payment-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-contacts-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-seat-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-train-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-ticketinfo-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-auth-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-station-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-security-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-preserve-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-food-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-config-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-assurance-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-route-plan-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-verification-code-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-cancel-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-travel2-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ],
+        "ts-route-service": [
+          1650269873.0,
+          1650276333.0,
+          1.0
+        ]
+      },
+      "log_range": [
+        1650269933.093,
+        1650276297.922
+      ],
+      "logs_within_run": 8457,
+      "call_range": [
+        1650104052.176899,
+        1650276297.913231
+      ],
+      "calls_within_run": 1361
+    },
+    "TT.2022-04-21T105158D2022-04-21T130705": {
+      "cross_service_calls": 3348,
+      "duplicate_trace": 1755,
+      "bounds": [
+        1650480718.314899,
+        1650488825.005409
+      ],
+      "source_fault_events": 0,
+      "fault_record": "/Users/zhangfan/Downloads/studying_abroad/doctor/doctor_reports/dataset sample/TT Dataset/no fault/TT.fault-2022-04-21T105158D2022-04-21T130705.json",
+      "metric_ranges": {
+        "ts-travel-plan-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-user-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-order-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-notification-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-price-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-food-map-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-travel-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-basic-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-payment-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-order-other-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-inside-payment-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-contacts-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-seat-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-train-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-ticketinfo-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-auth-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-station-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-security-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-preserve-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-food-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-config-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-assurance-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-route-plan-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-verification-code-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-cancel-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-travel2-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ],
+        "ts-route-service": [
+          1650480718.0,
+          1650488824.0,
+          1.0
+        ]
+      },
+      "log_range": [
+        1650480778.399,
+        1650488812.462
+      ],
+      "logs_within_run": 13668,
+      "call_range": [
+        1650408861.127868,
+        1650488812.454113
+      ],
+      "calls_within_run": 2280
+    },
+    "TT.2022-04-21T153246D2022-04-21T174753": {
+      "cross_service_calls": 3334,
+      "duplicate_trace": 1756,
+      "bounds": [
+        1650497566.999839,
+        1650505673.962131
+      ],
+      "source_fault_events": 0,
+      "fault_record": "/Users/zhangfan/Downloads/studying_abroad/doctor/doctor_reports/dataset sample/TT Dataset/no fault/TT.fault-2022-04-21T153246D2022-04-21T174753.json",
+      "metric_ranges": {
+        "ts-travel-plan-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-user-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-order-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-notification-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-price-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-food-map-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-travel-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-basic-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-payment-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-order-other-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-inside-payment-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-contacts-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-seat-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-train-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-ticketinfo-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-auth-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-station-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-security-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-preserve-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-food-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-config-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-assurance-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-route-plan-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-verification-code-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-cancel-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-travel2-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ],
+        "ts-route-service": [
+          1650497566.0,
+          1650505672.0,
+          1.0
+        ]
+      },
+      "log_range": [
+        1650497627.031,
+        1650505649.614
+      ],
+      "logs_within_run": 13668,
+      "call_range": [
+        1650484951.838054,
+        1650505649.605366
+      ],
+      "calls_within_run": 2278
+    }
+  },
+  "dropped": {
+    "boundary": 9
+  },
+  "summary": {
+    "train": {
+      "windows": 21,
+      "positive": 15,
+      "negative": 6,
+      "events": 5,
+      "localization": 15,
+      "root_causes": {
+        "ts-food-service": 3,
+        "ts-user-service": 3,
+        "ts-route-plan-service": 3,
+        "ts-train-service": 3,
+        "ts-basic-service": 3
+      },
+      "statuses": {
+        "mapped": 15,
+        "normal": 6
+      },
+      "coverage": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.0371840080867211,
+        0.0371840080867211,
+        0.0371840080867211,
+        0.0371840080867211,
+        0.025573192430394038,
+        0.025573192430394038,
+        0.025573192430394038,
+        0.01954732524851958,
+        0.01954732524851958,
+        0.01954732524851958
+      ]
+    },
+    "val": {
+      "windows": 12,
+      "positive": 6,
+      "negative": 6,
+      "events": 2,
+      "localization": 6,
+      "root_causes": {
+        "ts-food-map-service": 3,
+        "ts-station-service": 3
+      },
+      "statuses": {
+        "mapped": 6,
+        "normal": 6
+      },
+      "coverage": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.03935185043762127,
+        0.03935185043762127,
+        0.03935185043762127,
+        0.03935185043762127,
+        0.027263374688724678,
+        0.027263374688724678,
+        0.027263374688724678,
+        0.020833333488553762,
+        0.020833333488553762,
+        0.020833333488553762
+      ]
+    },
+    "test": {
+      "windows": 12,
+      "positive": 6,
+      "negative": 6,
+      "events": 2,
+      "localization": 6,
+      "root_causes": {
+        "ts-preserve-service": 3,
+        "ts-auth-service": 3
+      },
+      "statuses": {
+        "mapped": 6,
+        "normal": 6
+      },
+      "coverage": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        0.04063785852243503,
+        0.04063785852243503,
+        0.04063785852243503,
+        0.04063785852243503,
+        0.028034979632745188,
+        0.028034979632745188,
+        0.028034979632745188,
+        0.021604938432574272,
+        0.021604938432574272,
+        0.021604938432574272
+      ]
+    }
+  }
+}

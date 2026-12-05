@@ -1,0 +1,23 @@
+{
+  "app": "TT",
+  "data_root": "/Users/zhangfan/Downloads/studying_abroad/doctor/doctor_reports/dataset sample/TT Dataset",
+  "window_seconds": 60,
+  "slice_seconds": 5,
+  "stride_seconds": 30,
+  "positive_overlap": 1.0,
+  "trace_shift_seconds": -28800,
+  "log_shift_seconds": -28800,
+  "bidirectional": true,
+  "batch_size": 16,
+  "epochs": 20,
+  "seed": 42,
+  "threads": 2,
+  "lr": 0.001,
+  "lambda_loc": 1.0,
+  "model": {
+    "hidden": 64,
+    "layers": 2,
+    "heads": 4,
+    "dropout": 0.1
+  }
+}
