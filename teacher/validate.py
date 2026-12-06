@@ -4,7 +4,7 @@ from pathlib import Path
 from collections import defaultdict
 import torch
 from torch_geometric.data import Batch
-from .data import WindowDataset, FEATURES
+from .data import WindowDataset, FEATURES, random_window_splits
 
 
 def validate(cache):
@@ -13,15 +13,21 @@ def validate(cache):
     for row in rows:
         for event in row['event_ids']:event_splits[event].add(row['split'])
         run_rows[row['run']].append(row)
-    assert all(len(s)==1 for s in event_splits.values()), 'Event leakage'
+    protocol = meta['config'].get('protocol', 'run')
+    shared_events = sum(len(splits) > 1 for splits in event_splits.values())
+    overlapping = False
     for group in run_rows.values():
-        for left in ('train','val','test'):
-            a=[r for r in group if r['split']==left]
-            if not a:continue
-            for right in ('train','val','test'):
-                if left>=right:continue
-                b=[r for r in group if r['split']==right]
-                if b:assert max(r['end'] for r in a)<=min(r['start'] for r in b) or max(r['end'] for r in b)<=min(r['start'] for r in a), 'Overlapping telemetry between splits'
+        latest_end = {}
+        for row in sorted(group, key=lambda r: r['start']):
+            split = row['split']
+            overlapping |= any(end > row['start'] for other, end in latest_end.items() if other != split)
+            latest_end[split] = max(row['end'], latest_end.get(split, row['end']))
+    if protocol == 'eadro':
+        expected = random_window_splits(len(rows), meta['config'].get('seed', 42))
+        assert [r['split'] for r in rows] == expected, 'Random window split mismatch'
+    else:
+        assert not shared_events, 'Event leakage'
+        assert not overlapping, 'Overlapping telemetry between splits'
     total=0
     train_sum=torch.zeros(len(FEATURES));train_count=torch.zeros(len(FEATURES))
     for split in ('train','val','test'):
@@ -49,7 +55,9 @@ def validate(cache):
                 for idx in (b.edge_index,b.original_edge_index):assert torch.equal(b.batch[idx[0]],b.batch[idx[1]])
                 pair=[]
     assert (train_sum/train_count.clamp_min(1)).abs().max()<1e-4, 'Train normalization mismatch'
-    print(json.dumps(dict(validated_windows=total,independent_events=len(event_splits),splits_disjoint=True)))
+    print(json.dumps(dict(validated_windows=total, independent_events=len(event_splits),
+                          protocol=protocol, shared_events=shared_events,
+                          splits_disjoint=not (shared_events or overlapping))))
 
 if __name__=='__main__':
     import argparse

@@ -5,7 +5,8 @@ from torch_geometric.nn import GATv2Conv, global_mean_pool, global_max_pool
 
 
 class Teacher(nn.Module):
-    def __init__(self, node_dim, edge_dim, hidden=64, layers=2, heads=4, dropout=.1):
+    def __init__(self, node_dim, edge_dim, hidden=64, layers=2, heads=4, dropout=.1,
+                 context_localization=False):
         super().__init__()
         self.project=nn.Sequential(nn.Linear(node_dim,hidden),nn.ReLU())
         self.gru=nn.GRU(hidden,hidden,batch_first=True)
@@ -13,7 +14,9 @@ class Teacher(nn.Module):
         self.norms=nn.ModuleList([nn.LayerNorm(hidden) for _ in range(layers)])
         self.dropout=dropout
         self.detection=nn.Sequential(nn.Linear(2*hidden,hidden),nn.ReLU(),nn.Linear(hidden,1))
-        self.localization=nn.Sequential(nn.Linear(hidden,hidden//2),nn.ReLU(),nn.Linear(hidden//2,1))
+        self.context_localization = context_localization
+        localization_dim = 3 * hidden if context_localization else hidden
+        self.localization=nn.Sequential(nn.Linear(localization_dim,hidden//2),nn.ReLU(),nn.Linear(hidden//2,1))
 
     def step(self, time_slice, hidden=None):
         """[N,F], [1,N,D] -> [N,D], [1,N,D]. Caller owns reset/history."""
@@ -26,7 +29,8 @@ class Teacher(nn.Module):
         for gat,norm in zip(self.gats,self.norms):
             h=norm(h+F.dropout(F.elu(gat(h,batch.edge_index,batch.edge_attr)),p=self.dropout,training=self.training))
         pooled=torch.cat([global_mean_pool(h,batch.batch),global_max_pool(h,batch.batch)],-1)
-        return dict(h_local=local,h_teacher=h,detection_logits=self.detection(pooled).flatten(),localization_logits=self.localization(h).flatten(),node_to_window=batch.batch,service_id=batch.service_id,window_ids=batch.window_id,original_edge_index=batch.original_edge_index)
+        localization_input = torch.cat([h, pooled[batch.batch]], dim=-1) if self.context_localization else h
+        return dict(h_local=local,h_teacher=h,detection_logits=self.detection(pooled).flatten(),localization_logits=self.localization(localization_input).flatten(),node_to_window=batch.batch,service_id=batch.service_id,window_ids=batch.window_id,original_edge_index=batch.original_edge_index)
 
 
 def loss_fn(output,batch,lambda_loc=1.):

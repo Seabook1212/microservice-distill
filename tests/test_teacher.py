@@ -2,7 +2,7 @@ from collections import Counter
 import numpy as np
 import torch
 from torch_geometric.data import Batch
-from teacher.data import make_graph, label_window, calls_from_trace, TTAdapter, SNAdapter
+from teacher.data import make_graph, label_window, calls_from_trace, protocol_config, random_window_splits, TTAdapter, SNAdapter
 from teacher.model import Teacher, loss_fn
 
 CFG=dict(slice_seconds=5,bidirectional=True)
@@ -25,6 +25,17 @@ def test_alignment_and_boundaries():
     assert d.x[1,0,11]>0 and d.x[2,-1,11]>0
     assert d.edge_attr[:,7].sum()==0
     assert d.x[1,0,13]==0 and d.x[1,0,30]==1 # observed zero error
+
+
+def test_eadro_windows_and_seeded_split():
+    original = dict(window_seconds=60, slice_seconds=5, stride_seconds=30)
+    dense = protocol_config(original, 'eadro')
+    assert (dense['window_seconds'], dense['slice_seconds'], dense['stride_seconds']) == (10, 1, 1)
+    assert original['window_seconds'] == 60
+    splits = random_window_splits(100, 42)
+    assert Counter(splits) == {'train': 63, 'val': 7, 'test': 30}
+    assert splits == random_window_splits(100, 42)
+    assert splits != random_window_splits(100, 43)
 
 
 def test_trace_direction_completion_and_dedup():
@@ -60,6 +71,19 @@ def test_masked_candidate():
     assert loss_fn(m(b),b)[3]==0
 
 
+def test_context_localization_keeps_windows_isolated():
+    a = graph()
+    b = graph()
+    b.x.fill_(2)
+    model = Teacher(34, 9, hidden=8, heads=2, context_localization=True).eval()
+    output = model(Batch.from_data_list([a, b]))
+    separate = model(Batch.from_data_list([a]))
+    torch.testing.assert_close(output['localization_logits'][:a.num_nodes], separate['localization_logits'])
+    assert model.localization[0].in_features == 24
+    output['localization_logits'].sum().backward()
+    assert model.localization[0].weight.grad is not None
+
+
 def test_evaluation_denominator_and_validation_threshold():
     from teacher.cli import metrics, threshold_from
     rows=[dict(y=1,target=0,probability=.9,ranking=[0,1]),dict(y=1,target=1,probability=.1,ranking=[1,0]),dict(y=0,target=-1,probability=.2,ranking=[0,1])]
@@ -68,3 +92,34 @@ def test_evaluation_denominator_and_validation_threshold():
     assert result['top1']==1 and result['gated_top1']==.5
     assert result['mrr']==1 and result['gated_mrr']==.5
     assert threshold_from(rows) in [.1,.2,.9]
+
+
+def test_checkpoint_f1_floor():
+    from teacher.cli import checkpoint_score
+
+    higher_f1 = dict(f1=.999, gated_mrr=.8)
+    higher_mrr = dict(f1=.998, gated_mrr=.9)
+    assert checkpoint_score(higher_f1) > checkpoint_score(higher_mrr)
+    assert checkpoint_score(higher_f1, .995) < checkpoint_score(higher_mrr, .995)
+    assert checkpoint_score(higher_f1, .999) > checkpoint_score(higher_mrr, .999)
+    assert checkpoint_score(dict(f1=1., gated_mrr=None), .995)[0] == 0
+
+
+def test_static_topology_preserves_observed_edges():
+    from teacher.topology import TT_DEPENDENCIES, TTTopology
+
+    services = sorted(
+        {f'ts-{name}-service' for src, destinations in TT_DEPENDENCIES.items()
+         for name in (src, *destinations)}
+    )
+    src, dst = [services.index(f'ts-{name}-service') for name in ('seat', 'order')]
+    data, _ = make_graph(0, 60, {}, {}, [(5, src, dst, 2, 0, None, 'call')], len(services), CFG)
+    observed = data.edge_attr.clone()
+    TTTopology(services, bidirectional=True)(data)
+    assert data.original_edge_index.tolist() == [[src], [dst]]
+    assert data.edge_index[:, :2].tolist() == [[src, dst], [dst, src]]
+    torch.testing.assert_close(data.edge_attr[:2, :-1], observed)
+    assert data.edge_attr[:2, -1].eq(0).all()
+    assert data.edge_attr[2:, :-2].eq(0).all()
+    assert data.edge_attr[2:, -1].eq(1).all()
+    assert data.edge_index.shape[1] == 2 * sum(map(len, TT_DEPENDENCIES.values()))

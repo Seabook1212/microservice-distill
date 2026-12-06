@@ -4,6 +4,7 @@ import json
 import math
 import re
 import tarfile
+from bisect import bisect_right
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -12,10 +13,34 @@ import ijson
 import numpy as np
 import torch
 from torch_geometric.data import Data
+from .topology import TTTopology
 
 METRICS = ['cpu_usage_system', 'cpu_usage_total', 'cpu_usage_user', 'memory_usage', 'memory_working_set', 'rx_bytes', 'tx_bytes']
 FEATURES = METRICS + ['log_count', 'log_error', 'log_warn', 'log_info'] + ['in_count', 'in_latency_ms', 'in_error_rate', 'out_count', 'out_latency_ms', 'out_error_rate']
 EDGE_FEATURES = ['log1p_count', 'log1p_mean_ms', 'log1p_p50_ms', 'log1p_p95_ms', 'error_rate', 'timeout_rate', 'error_observed', 'timeout_observed', 'direction']
+
+
+def protocol_config(cfg, protocol):
+    result = dict(cfg, protocol=protocol)
+    if protocol == 'eadro':
+        result.update(window_seconds=10, slice_seconds=1, stride_seconds=1)
+    elif protocol != 'run':
+        raise ValueError(f'Unknown protocol: {protocol}')
+    return result
+
+
+def random_window_splits(size, seed):
+    """Reserve 30% for test and 10% of the remaining pool for validation."""
+    order = np.random.default_rng(seed).permutation(size)
+    test_size = int(size * .3)
+    train_pool = size - test_size
+    val_size = max(1, int(train_pool * .1))
+    splits = ['train'] * size
+    for index in order[train_pool - val_size:train_pool]:
+        splits[index] = 'val'
+    for index in order[train_pool:]:
+        splits[index] = 'test'
+    return splits
 
 
 def dump(path, obj):
@@ -131,7 +156,8 @@ def read_run(run, services, cfg, adapter):
         with f.open() as stream:
             for r in csv.DictReader(stream):
                 rows.append([float(r['timestamp'])] + [float(r.get(k, 'nan') or 'nan') for k in METRICS])
-        metrics[ids[f.stem]] = np.asarray(rows)
+        values = np.asarray(rows)
+        metrics[ids[f.stem]] = values[np.argsort(values[:, 0], kind='stable')]
     log_path = path / 'logs.json'
     if log_path.exists():
         with log_path.open('rb') as stream:
@@ -160,6 +186,8 @@ def read_run(run, services, cfg, adapter):
                     continue
                 seen_traces.add(trace['traceID'])
                 calls.extend(calls_from_trace(trace, ids, cfg['trace_shift_seconds'], audit))
+    for entries in logs.values():
+        entries.sort(key=lambda entry: entry[0])
     calls.sort(key=lambda c: c[0])
     bounds = [run['meta']['start'], run['meta']['end']]
     audit = dict(audit)
@@ -182,9 +210,11 @@ def make_graph(start, end, metrics, logs, calls, n, cfg):
     step = cfg['slice_seconds']; t = int(round((end-start)/step))
     values = np.zeros((n, t, len(FEATURES)), dtype=np.float32)
     mask = np.zeros_like(values)
+    boundaries = start + np.arange(t + 1) * step
     for node, rows in metrics.items():
+        offsets = np.searchsorted(rows[:, 0], boundaries, side='right')
         for j in range(t):
-            selected = rows[(rows[:, 0] > start+j*step) & (rows[:, 0] <= start+(j+1)*step), 1:]
+            selected = rows[offsets[j]:offsets[j+1], 1:]
             if len(selected):
                 valid = np.isfinite(selected)
                 count = valid.sum(0)
@@ -192,16 +222,19 @@ def make_graph(start, end, metrics, logs, calls, n, cfg):
                 mask[node,j,:7] = count > 0
     # No collector heartbeat is exported: empty log/trace slices are unknown,
     # while zero errors in a slice with observed level/status is an observed zero.
+    def within_window(rows):
+        return rows[bisect_right(rows, start, key=lambda row: row[0]):
+                    bisect_right(rows, end, key=lambda row: row[0])]
+
     for node, rows in logs.items():
-        for ts, level in rows:
-            if start < ts <= end:
-                j = min(t-1, math.ceil((ts-start)/step)-1)
-                values[node,j,7] += 1
-                mask[node,j,7] = 1
-                if level != 'OTHER': mask[node,j,8:11] = 1
-                if level in ('ERROR','WARN','WARNING','INFO'):
-                    values[node,j,{'ERROR':8,'WARN':9,'WARNING':9,'INFO':10}[level]] += 1
-    selected = [c for c in calls if start < c[0] <= end]
+        for ts, level in within_window(rows):
+            j = min(t-1, math.ceil((ts-start)/step)-1)
+            values[node,j,7] += 1
+            mask[node,j,7] = 1
+            if level != 'OTHER': mask[node,j,8:11] = 1
+            if level in ('ERROR','WARN','WARNING','INFO'):
+                values[node,j,{'ERROR':8,'WARN':9,'WARNING':9,'INFO':10}[level]] += 1
+    selected = within_window(calls)
     groups, nodes = defaultdict(list), defaultdict(list)
     for c in selected:
         ts,src,dst,lat,err,timeout,evidence = c
@@ -243,7 +276,8 @@ def preprocess(cfg, out, limit=0):
     services = sorted({f.stem for r in runs for f in (Path(r['path'])/'metrics').glob('*.csv')})
     adapter = TTAdapter if cfg['app']=='TT' else SNAdapter
     fault_runs = [r for r in runs if not r['normal']]
-    if len(fault_runs)<3: raise ValueError('Need >=3 independent fault runs')
+    dense = cfg.get('protocol', 'run') == 'eadro'
+    if not dense and len(fault_runs)<3: raise ValueError('Need >=3 independent fault runs')
     # Chronological run split; never randomly split overlapping windows.
     a = max(1,int(len(fault_runs)*.6)); b = max(a+1,int(len(fault_runs)*.8))
     assignment = {r['name']: ('train' if i<a else 'val' if i<b else 'test') for i,r in enumerate(fault_runs)}
@@ -256,7 +290,10 @@ def preprocess(cfg, out, limit=0):
         low, high = run['meta']['start'], run['meta']['end']
         # Normal runs have no fault events: disjoint time groups, with windows
         # entirely inside their group (no shared telemetry across splits).
-        segments = [('train',low,low+(high-low)*.6),('val',low+(high-low)*.6,low+(high-low)*.8),('test',low+(high-low)*.8,high)] if run['normal'] else [(assignment[run['name']],low,high)]
+        if dense:
+            segments = [(None, low, high)]
+        else:
+            segments = [('train',low,low+(high-low)*.6),('val',low+(high-low)*.6,low+(high-low)*.8),('test',low+(high-low)*.8,high)] if run['normal'] else [(assignment[run['name']],low,high)]
         for split, lo, hi in segments:
             count = 0
             for end in np.arange(math.ceil(lo)+cfg['window_seconds'], hi, cfg['stride_seconds']):
@@ -271,6 +308,9 @@ def preprocess(cfg, out, limit=0):
                 filename=f'window_{len(manifest):06d}.pt';torch.save(graph,out/filename)
                 manifest.append(dict(file=filename,split=split,run=run['name'],start=start,end=end,y=y,target=target,status=status,event_ids=[f'{run["name"]}:{i}' for i in events],coverage=graph.x[...,len(FEATURES):].mean((0,1)).tolist(),edges=evidence))
                 count+=1
+    if dense:
+        for row, split in zip(manifest, random_window_splits(len(manifest), cfg.get('seed', 42)), strict=True):
+            row['split'] = split
     if any(not any(m['split']==s for m in manifest) for s in ['train','val','test']): raise ValueError('Empty split')
     total=np.zeros(len(FEATURES)); square=total.copy(); count=total.copy()
     for m in manifest:
@@ -288,11 +328,18 @@ def preprocess(cfg, out, limit=0):
 
 
 class WindowDataset(torch.utils.data.Dataset):
-    def __init__(self, root, split):
+    def __init__(self, root, split, static_topology=False):
         self.root=Path(root);self.meta=json.loads((self.root/'metadata.json').read_text());self.rows=[m for m in json.loads((self.root/'manifest.json').read_text()) if m['split']==split]
+        self.mean = torch.tensor(self.meta['mean'])
+        self.std = torch.tensor(self.meta['std'])
+        self.topology = None
+        if static_topology:
+            if self.meta['config']['app'] != 'TT':
+                raise ValueError('Static topology currently supports TT only')
+            self.topology = TTTopology(self.meta['services'], self.meta['config'].get('bidirectional', True))
     def __len__(self): return len(self.rows)
     def __getitem__(self,i):
         d=torch.load(self.root/self.rows[i]['file'],weights_only=False)
-        f=len(FEATURES); mask=d.x[...,f:];d.x[...,:f]=((d.x[...,:f]-torch.tensor(self.meta['mean']))/torch.tensor(self.meta['std'])).float()*mask
+        f=len(FEATURES); mask=d.x[...,f:];d.x[...,:f]=((d.x[...,:f]-self.mean)/self.std).float()*mask
         if not torch.isfinite(d.x).all():raise ValueError('Nonfinite input')
-        return d
+        return self.topology(d) if self.topology is not None else d

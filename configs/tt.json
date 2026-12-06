@@ -1,6 +1,6 @@
 {
   "app": "TT",
-  "data_root": "/Users/zhangfan/Downloads/studying_abroad/doctor/doctor_reports/dataset sample/TT Dataset",
+  "data_root": "/home/fan/experiment/TT Dataset",
   "window_seconds": 60,
   "slice_seconds": 5,
   "stride_seconds": 30,

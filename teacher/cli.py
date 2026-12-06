@@ -1,6 +1,7 @@
 import argparse
 import json
 import random
+import sys
 import time
 from pathlib import Path
 
@@ -8,13 +9,23 @@ import numpy as np
 import torch
 from torch_geometric.loader import DataLoader
 
-from .data import preprocess, WindowDataset, dump
+from .data import preprocess, WindowDataset, dump, protocol_config
 from .model import Teacher, loss_fn
 
 
 def device_for(name):
-    if name=='auto': return torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-    return torch.device(name)
+    if name == 'cpu':
+        return torch.device('cpu')
+    if torch.cuda.is_available():
+        return torch.device('cuda')
+    if name == 'auto':
+        return torch.device('cpu')
+    if torch.version.cuda is None:
+        raise RuntimeError('CUDA requested, but this PyTorch build has no NVIDIA CUDA support.')
+    raise RuntimeError(
+        f'CUDA requested, but PyTorch {torch.__version__} (CUDA {torch.version.cuda}) '
+        'cannot access an NVIDIA GPU. Check nvidia-smi and GPU access in this session.'
+    )
 
 
 @torch.no_grad()
@@ -55,14 +66,24 @@ def metrics(rows,threshold):
     return result
 
 
-def train(args,cfg):
+def checkpoint_score(report, min_f1=None):
+    f1 = report['f1']
+    mrr = report['gated_mrr']
+    if min_f1 is not None and f1 >= min_f1 and mrr is not None:
+        return (1, mrr, f1)
+    return (0, f1, mrr if mrr is not None else -1.)
+
+
+def train(args,cfg,device):
     torch.manual_seed(cfg.get('seed',42));np.random.seed(cfg.get('seed',42));random.seed(cfg.get('seed',42));torch.set_num_threads(cfg.get('threads',2))
-    device=device_for(args.device);ds=WindowDataset(args.cache,'train');val=WindowDataset(args.cache,'val')
+    static_topology = cfg.get('static_topology', False)
+    min_f1 = cfg.get('min_validation_f1')
+    ds=WindowDataset(args.cache,'train',static_topology);val=WindowDataset(args.cache,'val',static_topology)
     out=Path(args.output);out.mkdir(parents=True,exist_ok=True)
     model_cfg=dict(node_dim=ds[0].x.shape[-1],edge_dim=ds[0].edge_attr.shape[-1],**cfg['model'])
     model=Teacher(**model_cfg).to(device);opt=torch.optim.AdamW(model.parameters(),lr=cfg.get('lr',.001))
     loader=DataLoader(ds,batch_size=cfg.get('batch_size',16),shuffle=True)
-    history=[];best=-1.
+    history=[];best=(-1., -1., -1.)
     for epoch in range(args.epochs or cfg.get('epochs',20)):
         model.train(); losses=[]
         for batch in loader:
@@ -74,19 +95,43 @@ def train(args,cfg):
         predictions,elapsed=predict(model,DataLoader(val,batch_size=cfg.get('batch_size',16)),device)
         threshold=threshold_from(predictions);report=metrics(predictions,threshold)
         history.append(dict(epoch=epoch,detection_loss=float(np.mean([x[0] for x in losses])),localization_loss=float(np.mean([x[1] for x in losses])),localization_samples=sum(x[2] for x in losses),validation=report))
-        if report['f1']>best:
-            best=report['f1'];torch.save(dict(model=model.state_dict(),model_config=model_cfg,threshold=threshold,metadata=ds.meta,epoch=epoch,config=cfg),out/'best.pt')
+        score = checkpoint_score(report, min_f1)
+        if score > best:
+            best=score;torch.save(dict(model=model.state_dict(),model_config=model_cfg,threshold=threshold,metadata=ds.meta,epoch=epoch,config=cfg,validation=report),out/'best.pt')
         print(json.dumps(history[-1]),flush=True)
     dump(out/'history.json',history)
+    if min_f1 is not None and best[0] != 1:
+        print('No epoch met the validation F1 floor with a defined gated MRR. Using the best validation F1 checkpoint.', file=sys.stderr)
 
 
-def evaluate(args):
-    torch.set_num_threads(2);device=device_for(args.device);state=torch.load(args.checkpoint,map_location=device,weights_only=False)
-    ds=WindowDataset(args.cache,args.split)
+def evaluate(args,device):
+    torch.set_num_threads(2);state=torch.load(args.checkpoint,map_location=device,weights_only=False)
+    cfg = state.get('config', {})
+    static_topology = cfg.get('static_topology', False)
+    ds=WindowDataset(args.cache,args.split,static_topology)
     if ds.meta!=state['metadata']:raise ValueError('Checkpoint/cache metadata mismatch')
     model=Teacher(**state['model_config']).to(device);model.load_state_dict(state['model'])
-    rows,elapsed=predict(model,DataLoader(ds,batch_size=16),device);report=metrics(rows,state['threshold'])
-    report.update(independent_events=len({e for r in ds.rows for e in r['event_ids']}),forward_seconds=elapsed,peak_cuda_bytes=torch.cuda.max_memory_allocated() if device.type=='cuda' else None,checkpoint_epoch=state['epoch'],smoke_limit_per_group=ds.meta['smoke_limit_per_group'])
+    rows,elapsed=predict(model,DataLoader(ds,batch_size=cfg.get('batch_size',16)),device);report=metrics(rows,state['threshold'])
+    events = set()
+    detected_events = set()
+    for prediction, window in zip(rows, ds.rows, strict=True):
+        if prediction['y'] != 1:
+            continue
+        events.update(window['event_ids'])
+        if prediction['probability'] >= state['threshold']:
+            detected_events.update(window['event_ids'])
+    report.update(
+        independent_events=len(events), detected_events=len(detected_events),
+        event_recall=len(detected_events) / len(events) if events else None,
+        forward_seconds=elapsed,
+        peak_cuda_bytes=torch.cuda.max_memory_allocated() if device.type=='cuda' else None,
+        checkpoint_epoch=state['epoch'], smoke_limit_per_group=ds.meta['smoke_limit_per_group'],
+        protocol=ds.meta['config'].get('protocol', 'run'),
+        static_topology=static_topology, min_validation_f1=cfg.get('min_validation_f1'),
+        selected_validation_f1=state.get('validation', {}).get('f1'),
+        selected_validation_gated_mrr=state.get('validation', {}).get('gated_mrr'),
+        context_localization=state['model_config'].get('context_localization', False),
+    )
     for row in rows:
         row['ranking']=[ds.meta['services'][i] for i in row['ranking']]
         row['alert']=row['probability']>=state['threshold'];row['top_k']=row['ranking'][:args.top_k] if row['alert'] else []
@@ -94,11 +139,39 @@ def evaluate(args):
 
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('command',choices=['preprocess','train','evaluate']);p.add_argument('--config');p.add_argument('--data-root');p.add_argument('--cache',required=True);p.add_argument('--output',default='artifacts/model');p.add_argument('--checkpoint');p.add_argument('--limit-per-group',type=int,default=0);p.add_argument('--epochs',type=int);p.add_argument('--device',default='auto',choices=['auto','cpu','cuda']);p.add_argument('--split',default='test',choices=['train','val','test']);p.add_argument('--top-k',type=int,default=5);args=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('command',choices=['preprocess','train','evaluate']);p.add_argument('--config');p.add_argument('--data-root');p.add_argument('--cache',required=True);p.add_argument('--output',default='artifacts/model');p.add_argument('--checkpoint');p.add_argument('--limit-per-group',type=int,default=0);p.add_argument('--epochs',type=int);p.add_argument('--device',default='auto',choices=['auto','cpu','cuda']);p.add_argument('--split',default='test',choices=['train','val','test']);p.add_argument('--top-k',type=int,default=5)
+    p.add_argument('--protocol', choices=['run', 'eadro'], help='Window and split protocol for preprocessing')
+    p.add_argument('--static-topology', action='store_true', help='Add static TT dependency edges during training')
+    p.add_argument('--min-validation-f1', type=float, help='Prefer gated MRR among checkpoints meeting this F1 floor')
+    p.add_argument('--batch-size', type=int, help='Override the training batch size')
+    p.add_argument('--context-localization', action='store_true', help='Use graph context in per-service localization')
+    args=p.parse_args()
     cfg=json.loads(Path(args.config).read_text()) if args.config else None
     if args.data_root:cfg['data_root']=args.data_root
-    if args.command=='preprocess':preprocess(cfg,args.cache,args.limit_per_group)
-    elif args.command=='train':train(args,cfg)
-    else:evaluate(args)
+    if args.command == 'preprocess':
+        cfg = protocol_config(cfg, args.protocol or cfg.get('protocol', 'run'))
+        preprocess(cfg,args.cache,args.limit_per_group)
+        return
+    try:
+        device = device_for(args.device)
+    except RuntimeError as exc:
+        p.error(str(exc))
+    print(f'Using {device} (PyTorch {torch.__version__})', file=sys.stderr, flush=True)
+    if args.command == 'train':
+        if args.context_localization:
+            cfg['model']['context_localization'] = True
+        if args.static_topology:
+            cfg['static_topology'] = True
+        if args.min_validation_f1 is not None:
+            if not 0 <= args.min_validation_f1 <= 1:
+                p.error('--min-validation-f1 must be between 0 and 1')
+            cfg['min_validation_f1'] = args.min_validation_f1
+        if args.batch_size is not None:
+            if args.batch_size < 1:
+                p.error('--batch-size must be positive')
+            cfg['batch_size'] = args.batch_size
+        train(args,cfg,device)
+    else:
+        evaluate(args,device)
 
 if __name__=='__main__':main()

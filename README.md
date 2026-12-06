@@ -4,19 +4,29 @@ A standalone implementation of the first-stage Teacher for system-level anomaly 
 
 ## Installation and usage
 
-Requires Python 3.11+ and supports CPU or CUDA. The local smoke tests used Python 3.12 on an Intel Mac; no compatible Intel Mac PyTorch wheel was available for Python 3.13 in that environment.
+Use Python 3.12 for a new environment. The current NumPy requirement supports Python 3.11 and 3.12. Install a CPU or CUDA build of PyTorch for your platform using the [PyTorch installation selector](https://pytorch.org/get-started/locally/), then install project dependencies. The GRU and GATv2 model uses the base [PyTorch Geometric installation](https://pytorch-geometric.readthedocs.io/en/stable/install/installation.html) with no optional PyG extensions.
 
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
 .venv/bin/python -m pytest -q
 # Run each application independently. Override configured paths with --data-root.
 for app in tt sn; do
   .venv/bin/python -m teacher.cli preprocess --config configs/$app.json --cache artifacts/$app
   .venv/bin/python -m teacher.validate artifacts/$app
-  .venv/bin/python -m teacher.cli train --config configs/$app.json --cache artifacts/$app --output artifacts/$app-model --device cpu
+  .venv/bin/python -m teacher.cli train --config configs/$app.json --cache artifacts/$app --output artifacts/$app-model --device auto
   .venv/bin/python -m teacher.cli evaluate --cache artifacts/$app --checkpoint artifacts/$app-model/best.pt --output artifacts/$app-results
 done
+```
+
+Use `requirements.txt` to install only runtime dependencies. Use `requirements-dev.txt` to also install pytest.
+
+Preprocessing and cache loading run on the CPU. Training and evaluation default to `--device auto`, which selects CUDA if PyTorch can access a GPU and otherwise selects CPU. Both commands print the selected device. Use `--device cuda` to require a GPU, or `--device cpu` to force CPU. Check CUDA from the same shell or job that will run training.
+
+```bash
+nvidia-smi
+.venv/bin/python -c 'import torch; print(torch.__version__, torch.version.cuda, torch.cuda.is_available())'
+DEVICE=cuda bash scripts/smoke.sh
 ```
 
 For smoke tests, use fresh cache directories such as `artifacts/tt-smoke` and `artifacts/sn-smoke`, add `--limit-per-group 3` to preprocessing, and add `--epochs 1` to training. This selects only the first three valid windows from each fault run or normal time group. Smoke tests verify the execution pipeline and do not establish model performance. Preprocessing refuses to overwrite an existing manifest; use a new cache directory when changing configuration. Training evaluates each epoch and selects the checkpoint with the highest validation F1. The threshold maximizing validation F1 for that epoch is saved with the checkpoint and remains fixed during testing.
@@ -72,4 +82,12 @@ Detection reports window-level Precision, Recall, F1, and PR-AUC using the avera
 
 Traces are streamed per run with `ijson`, parsing one trace at a time. Metrics and extracted call statistics are held for one run at a time, rather than loading all raw telemetry. Logs are read one service array at a time. Per-window `.pt` files are loaded lazily. Metadata stores configuration and normalization parameters; the audit stores coverage and label statistics. Very large individual runs may require further sharding. This version records model forward time and peak CUDA memory, but does not provide a complete loading/feature-construction benchmark. Checkpoints include weights, model configuration, normalization parameters, service mappings, and the threshold. Load only trusted local checkpoints and caches.
 
-See the [smoke test report](reports/SMOKE_REPORT.md) for actual execution results. On a fresh setup, run `bash scripts/smoke.sh`; use new cache paths if caches already exist locally. `requirements-lock.txt` captures the dependencies used on Intel Mac/Python 3.12 for reproduction on the same platform. Use `requirements.txt` for other platforms.
+See the [smoke test report](reports/SMOKE_REPORT.md) for historical execution results. Run `bash scripts/smoke.sh` to smoke-test both applications on CPU, or `bash scripts/smoke.sh sn` for SocialNetwork alone. Each run writes to a new directory under `artifacts/` after the unit tests pass. Set `PYTHON_BIN` to use a different Python interpreter. `requirements-lock.txt` captures the dependencies used on Intel Mac/Python 3.12 for reproduction on that platform.
+
+Run `bash scripts/train_tt.sh` for full-window TrainTicket training and testing, or `bash scripts/train_sn.sh` for SocialNetwork. The scripts use the configured epoch count and select the device automatically. Set `DEVICE=cpu` or `DEVICE=cuda` to select a device, `EPOCHS` to override the epoch count, or `CACHE_DIR` to reuse a full-window cache. Each run saves the validation-selected checkpoint, training history, test predictions, and evaluation report in a new directory under `artifacts/`.
+
+Set `PROTOCOL=eadro` to use 10 one-second slices per window and slide by one second. The retained windows are shuffled with the configured seed. The test set receives 30% of windows, and validation receives 10% of the remaining training pool (approximately 63/7/30 overall). For example, run `PROTOCOL=eadro bash scripts/train_tt.sh`, or pass `--protocol eadro` directly to `teacher.cli preprocess`. Graph features, causal timestamp boundaries and fault-label rules still follow this repository. This matches the public Eadro window size, stride and window-level split style. It produces a new seeded split, with a validation holdout, on this repository's labeled windows. Nearby windows and fault events can cross splits. Validation reports this overlap, so keep results separate from the default run-isolated benchmark. Supply `PROTOCOL=eadro` again when reusing this cache.
+
+For TT, set `STATIC_TOPOLOGY=1` to add dependencies from [Eadro's TT topology](https://github.com/BEbillionaireUSD/Eadro/blob/main/codes/preprocess/util.py) for directed calls missing in each window. The runtime transform preserves observed call features, marks supplemental edges with a static indicator, and works with existing caches. Set `MIN_VALIDATION_F1` to select the highest gated MRR among epochs meeting that validation F1 floor. If none qualifies, the script reports the fallback to the highest validation F1. Set `BATCH_SIZE` to override the configured batch size for throughput experiments.
+
+Set `CONTEXT_LOCALIZATION=1` to give the shared per-service localization head both the service embedding and the mean/max pooled embeddings of its own graph. This flag can be combined with `STATIC_TOPOLOGY=1` and reused with existing caches. Evaluation restores the head architecture from the checkpoint.

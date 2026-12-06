@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+app="${1:-}"
+case "$app" in
+  sn|tt) ;;
+  *) printf 'Usage: %s sn|tt\n' "$0" >&2; exit 2 ;;
+esac
+config="configs/$app.json"
+
+python_bin="${PYTHON_BIN:-.venv/bin/python}"
+device="${DEVICE:-auto}"
+protocol="${PROTOCOL:-run}"
+mkdir -p artifacts
+work_dir="$(mktemp -d artifacts/"$app"-full.XXXXXX)"
+cache="${CACHE_DIR:-$work_dir/cache}"
+model="$work_dir/model"
+printf '%s full-window outputs in %s\n' "$app" "$work_dir"
+
+if [[ -n "${CACHE_DIR:-}" ]]; then
+  "$python_bin" - "$cache" "$config" "$protocol" <<'PY'
+import json
+import sys
+from pathlib import Path
+from teacher.data import protocol_config
+
+metadata = json.loads((Path(sys.argv[1]) / 'metadata.json').read_text())
+config = protocol_config(json.loads(Path(sys.argv[2]).read_text()), sys.argv[3])
+if metadata['config'].get('protocol', 'run') != sys.argv[3]:
+    sys.exit('Cache protocol mismatch')
+for key in ('app', 'data_root', 'window_seconds', 'slice_seconds', 'stride_seconds',
+            'positive_overlap', 'trace_shift_seconds', 'log_shift_seconds', 'bidirectional'):
+    if metadata['config'].get(key) != config.get(key):
+        sys.exit(f'Cache configuration mismatch: {key}')
+if sys.argv[3] == 'eadro' and metadata['config'].get('seed', 42) != config.get('seed', 42):
+    sys.exit('Cache split seed mismatch')
+if metadata['smoke_limit_per_group'] != 0:
+    sys.exit('Full-window training requires a cache built without --limit-per-group')
+PY
+else
+  time "$python_bin" -m teacher.cli preprocess --config "$config" --cache "$cache" --protocol "$protocol"
+fi
+time "$python_bin" -m teacher.validate "$cache"
+train_args=()
+if [[ -n "${EPOCHS:-}" ]]; then
+  train_args+=(--epochs "$EPOCHS")
+fi
+if [[ "${STATIC_TOPOLOGY:-0}" == 1 ]]; then
+  train_args+=(--static-topology)
+fi
+if [[ "${CONTEXT_LOCALIZATION:-0}" == 1 ]]; then
+  train_args+=(--context-localization)
+fi
+if [[ -n "${MIN_VALIDATION_F1:-}" ]]; then
+  train_args+=(--min-validation-f1 "$MIN_VALIDATION_F1")
+fi
+if [[ -n "${BATCH_SIZE:-}" ]]; then
+  train_args+=(--batch-size "$BATCH_SIZE")
+fi
+time "$python_bin" -m teacher.cli train --config "$config" --cache "$cache" \
+  --output "$model" --device "$device" "${train_args[@]}"
+time "$python_bin" -m teacher.cli evaluate --cache "$cache" --checkpoint "$model/best.pt" \
+  --output "$work_dir/results" --device "$device"

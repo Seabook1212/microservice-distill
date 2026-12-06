@@ -1,6 +1,6 @@
 {
   "app": "SN",
-  "data_root": "/Users/zhangfan/Downloads/studying_abroad/doctor/doctor_reports/dataset sample/SN Dataset",
+  "data_root": "/home/fan/experiment/SN Dataset",
   "window_seconds": 60,
   "slice_seconds": 5,
   "stride_seconds": 30,

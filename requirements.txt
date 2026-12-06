@@ -1,6 +1,7 @@
+# Install the desired CPU or CUDA build of PyTorch first when targeting a specific backend.
 torch>=2.2,<3
 torch-geometric>=2.6,<3
+# Keep compatibility with the PyTorch 2.2 build in the historical lockfile.
 numpy>=1.26,<2
 scikit-learn>=1.6,<2
 ijson>=3.3,<4
-pytest>=8,<10
