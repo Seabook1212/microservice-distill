@@ -1,0 +1,12 @@
+...................                                                      [100%]
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/torch/jit/frontend.py:1209: 20 warnings
+  /Users/zhangfan/IdeaProjects/microservice-distill/.venv/lib/python3.12/site-packages/torch/jit/frontend.py:1209: DeprecationWarning: ast.Str is deprecated and will be removed in Python 3.14; use ast.Constant instead
+    elif isinstance(value, ast.Str):
+
+.venv/lib/python3.12/site-packages/torch/jit/frontend.py:1210: 19 warnings
+  /Users/zhangfan/IdeaProjects/microservice-distill/.venv/lib/python3.12/site-packages/torch/jit/frontend.py:1210: DeprecationWarning: Attribute s is deprecated and will be removed in Python 3.14; use value instead
+    s += value.s
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+19 passed, 39 warnings in 4.60s

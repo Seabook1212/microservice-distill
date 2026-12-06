@@ -1,0 +1,155 @@
+{
+  "scope": "model forward only; excludes disk IO, transfer, feature extraction and graph construction",
+  "hardware": "macOS-26.7.3-x86_64-i386-64bit",
+  "processor": "i386",
+  "torch": "2.2.2",
+  "device": "cpu",
+  "threads": 2,
+  "batch_size": 1,
+  "warmup": 10,
+  "repeats": 30,
+  "test_windows": 12,
+  "source_manifest_sha256": "0a860902abb3c58c58b63cb5ee1b694ae152c9f4a3ee802d6a1bd7a78d9f3a47",
+  "models": {
+    "teacher": {
+      "metrics": {
+        "windows": 12,
+        "positive": 3,
+        "threshold": 0.44632402062416077,
+        "precision": 1.0,
+        "recall": 0.6666666666666666,
+        "f1": 0.8,
+        "pr_auc_ap": 1.0,
+        "localization_denominator": 3,
+        "mrr": 0.75,
+        "gated_mrr": 0.6666666666666666,
+        "top1": 0.6666666666666666,
+        "gated_top1": 0.6666666666666666,
+        "top3": 0.6666666666666666,
+        "gated_top3": 0.6666666666666666,
+        "top5": 1.0,
+        "gated_top5": 0.6666666666666666,
+        "independent_events": 2,
+        "event_recall": 0.5
+      },
+      "parameters": 109698,
+      "latency_ms": {
+        "p50": 1.6066115,
+        "p95": 2.4719304000000006,
+        "measurements": 360
+      }
+    },
+    "supervised": {
+      "metrics": {
+        "windows": 12,
+        "positive": 3,
+        "threshold": 0.4966939091682434,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "pr_auc_ap": 0.75,
+        "localization_denominator": 3,
+        "mrr": 0.6969696969696969,
+        "gated_mrr": 0.0,
+        "top1": 0.6666666666666666,
+        "gated_top1": 0.0,
+        "top3": 0.6666666666666666,
+        "gated_top3": 0.0,
+        "top5": 0.6666666666666666,
+        "gated_top5": 0.0,
+        "independent_events": 2,
+        "event_recall": 0.0
+      },
+      "parameters": 45954,
+      "latency_ms": {
+        "p50": 0.84763,
+        "p95": 1.4318944,
+        "measurements": 360
+      }
+    },
+    "representation": {
+      "metrics": {
+        "windows": 12,
+        "positive": 3,
+        "threshold": 0.49684736132621765,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "pr_auc_ap": 0.4722222222222222,
+        "localization_denominator": 3,
+        "mrr": 0.6944444444444445,
+        "gated_mrr": 0.0,
+        "top1": 0.6666666666666666,
+        "gated_top1": 0.0,
+        "top3": 0.6666666666666666,
+        "gated_top3": 0.0,
+        "top5": 0.6666666666666666,
+        "gated_top5": 0.0,
+        "independent_events": 2,
+        "event_recall": 0.0
+      },
+      "parameters": 45954,
+      "latency_ms": {
+        "p50": 0.8636765,
+        "p95": 1.4073445500000001,
+        "measurements": 360
+      }
+    },
+    "relation": {
+      "metrics": {
+        "windows": 12,
+        "positive": 3,
+        "threshold": 0.4973536729812622,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "pr_auc_ap": 0.21296296296296297,
+        "localization_denominator": 3,
+        "mrr": 0.6969696969696969,
+        "gated_mrr": 0.0,
+        "top1": 0.6666666666666666,
+        "gated_top1": 0.0,
+        "top3": 0.6666666666666666,
+        "gated_top3": 0.0,
+        "top5": 0.6666666666666666,
+        "gated_top5": 0.0,
+        "independent_events": 2,
+        "event_recall": 0.0
+      },
+      "parameters": 45954,
+      "latency_ms": {
+        "p50": 0.9257055000000001,
+        "p95": 1.48287015,
+        "measurements": 360
+      }
+    },
+    "combined": {
+      "metrics": {
+        "windows": 12,
+        "positive": 3,
+        "threshold": 0.4973785877227783,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0,
+        "pr_auc_ap": 0.21296296296296297,
+        "localization_denominator": 3,
+        "mrr": 0.6969696969696969,
+        "gated_mrr": 0.0,
+        "top1": 0.6666666666666666,
+        "gated_top1": 0.0,
+        "top3": 0.6666666666666666,
+        "gated_top3": 0.0,
+        "top5": 0.6666666666666666,
+        "gated_top5": 0.0,
+        "independent_events": 2,
+        "event_recall": 0.0
+      },
+      "parameters": 45954,
+      "latency_ms": {
+        "p50": 0.8728445,
+        "p95": 1.35598545,
+        "measurements": 360
+      }
+    }
+  }
+}

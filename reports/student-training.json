@@ -1,0 +1,366 @@
+{
+  "tt": {
+    "supervised": {
+      "history": [
+        {
+          "epoch": 0,
+          "losses": {
+            "detection": 0.6949890823591323,
+            "localization": 3.3031209627787272,
+            "representation": 0.0,
+            "relation": 0.0
+          },
+          "counts": {
+            "detection": 21,
+            "localization": 15,
+            "representation": 0,
+            "relation": 0
+          },
+          "validation": {
+            "windows": 12,
+            "positive": 6,
+            "threshold": 0.5090559720993042,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "pr_auc_ap": 1.0,
+            "localization_denominator": 6,
+            "mrr": 1.0,
+            "gated_mrr": 1.0,
+            "top1": 1.0,
+            "gated_top1": 1.0,
+            "top3": 1.0,
+            "gated_top3": 1.0,
+            "top5": 1.0,
+            "gated_top5": 1.0
+          },
+          "optimizer_updates": 2
+        }
+      ],
+      "training_audit": {
+        "teacher_used": false,
+        "teacher_unchanged": true,
+        "teacher_digest": null,
+        "optimizer_updates": 2,
+        "device": "cpu"
+      }
+    },
+    "representation": {
+      "history": [
+        {
+          "epoch": 0,
+          "losses": {
+            "detection": 0.6950494249661764,
+            "localization": 3.3031098365783693,
+            "representation": 0.03176324761339596,
+            "relation": 0.0
+          },
+          "counts": {
+            "detection": 21,
+            "localization": 15,
+            "representation": 567,
+            "relation": 0
+          },
+          "validation": {
+            "windows": 12,
+            "positive": 6,
+            "threshold": 0.5091029405593872,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "pr_auc_ap": 1.0,
+            "localization_denominator": 6,
+            "mrr": 1.0,
+            "gated_mrr": 1.0,
+            "top1": 1.0,
+            "gated_top1": 1.0,
+            "top3": 1.0,
+            "gated_top3": 1.0,
+            "top5": 1.0,
+            "gated_top5": 1.0
+          },
+          "optimizer_updates": 2
+        }
+      ],
+      "training_audit": {
+        "teacher_used": true,
+        "teacher_unchanged": true,
+        "teacher_digest": "f56a4a1829676f77953ed89401008cc9302b4355824c65cd3131c7819c47dc7f",
+        "optimizer_updates": 2,
+        "device": "cpu"
+      }
+    },
+    "relation": {
+      "history": [
+        {
+          "epoch": 0,
+          "losses": {
+            "detection": 0.6949776297523862,
+            "localization": 3.303123696645101,
+            "representation": 0.0,
+            "relation": 0.0033656941824837736
+          },
+          "counts": {
+            "detection": 21,
+            "localization": 15,
+            "representation": 0,
+            "relation": 190
+          },
+          "validation": {
+            "windows": 12,
+            "positive": 6,
+            "threshold": 0.5092971324920654,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "pr_auc_ap": 1.0,
+            "localization_denominator": 6,
+            "mrr": 1.0,
+            "gated_mrr": 1.0,
+            "top1": 1.0,
+            "gated_top1": 1.0,
+            "top3": 1.0,
+            "gated_top3": 1.0,
+            "top5": 1.0,
+            "gated_top5": 1.0
+          },
+          "optimizer_updates": 2
+        }
+      ],
+      "training_audit": {
+        "teacher_used": true,
+        "teacher_unchanged": true,
+        "teacher_digest": "f56a4a1829676f77953ed89401008cc9302b4355824c65cd3131c7819c47dc7f",
+        "optimizer_updates": 2,
+        "device": "cpu"
+      }
+    },
+    "combined": {
+      "history": [
+        {
+          "epoch": 0,
+          "losses": {
+            "detection": 0.6950468988645644,
+            "localization": 3.303109900156657,
+            "representation": 0.03179083161410831,
+            "relation": 0.00337676712998042
+          },
+          "counts": {
+            "detection": 21,
+            "localization": 15,
+            "representation": 567,
+            "relation": 190
+          },
+          "validation": {
+            "windows": 12,
+            "positive": 6,
+            "threshold": 0.5092356204986572,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0,
+            "pr_auc_ap": 1.0,
+            "localization_denominator": 6,
+            "mrr": 1.0,
+            "gated_mrr": 1.0,
+            "top1": 1.0,
+            "gated_top1": 1.0,
+            "top3": 1.0,
+            "gated_top3": 1.0,
+            "top5": 1.0,
+            "gated_top5": 1.0
+          },
+          "optimizer_updates": 2
+        }
+      ],
+      "training_audit": {
+        "teacher_used": true,
+        "teacher_unchanged": true,
+        "teacher_digest": "f56a4a1829676f77953ed89401008cc9302b4355824c65cd3131c7819c47dc7f",
+        "optimizer_updates": 2,
+        "device": "cpu"
+      }
+    }
+  },
+  "sn": {
+    "supervised": {
+      "history": [
+        {
+          "epoch": 0,
+          "losses": {
+            "detection": 0.6961106061935425,
+            "localization": 2.4931633472442627,
+            "representation": 0.0,
+            "relation": 0.0
+          },
+          "counts": {
+            "detection": 15,
+            "localization": 6,
+            "representation": 0,
+            "relation": 0
+          },
+          "validation": {
+            "windows": 12,
+            "positive": 3,
+            "threshold": 0.4966939091682434,
+            "precision": 0.6666666666666666,
+            "recall": 0.6666666666666666,
+            "f1": 0.6666666666666666,
+            "pr_auc_ap": 0.6464646464646464,
+            "localization_denominator": 0,
+            "mrr": null,
+            "gated_mrr": null,
+            "top1": null,
+            "gated_top1": null,
+            "top3": null,
+            "gated_top3": null,
+            "top5": null,
+            "gated_top5": null
+          },
+          "optimizer_updates": 1
+        }
+      ],
+      "training_audit": {
+        "teacher_used": false,
+        "teacher_unchanged": true,
+        "teacher_digest": null,
+        "optimizer_updates": 1,
+        "device": "cpu"
+      }
+    },
+    "representation": {
+      "history": [
+        {
+          "epoch": 0,
+          "losses": {
+            "detection": 0.6961106061935425,
+            "localization": 2.4931633472442627,
+            "representation": 0.03642737865447998,
+            "relation": 0.0
+          },
+          "counts": {
+            "detection": 15,
+            "localization": 6,
+            "representation": 180,
+            "relation": 0
+          },
+          "validation": {
+            "windows": 12,
+            "positive": 3,
+            "threshold": 0.49684736132621765,
+            "precision": 0.6666666666666666,
+            "recall": 0.6666666666666666,
+            "f1": 0.6666666666666666,
+            "pr_auc_ap": 0.6464646464646464,
+            "localization_denominator": 0,
+            "mrr": null,
+            "gated_mrr": null,
+            "top1": null,
+            "gated_top1": null,
+            "top3": null,
+            "gated_top3": null,
+            "top5": null,
+            "gated_top5": null
+          },
+          "optimizer_updates": 1
+        }
+      ],
+      "training_audit": {
+        "teacher_used": true,
+        "teacher_unchanged": true,
+        "teacher_digest": "aca117ee3e75bd577ef8624538ee38452764788e4576adf3c7d123734dd16d5c",
+        "optimizer_updates": 1,
+        "device": "cpu"
+      }
+    },
+    "relation": {
+      "history": [
+        {
+          "epoch": 0,
+          "losses": {
+            "detection": 0.6961106061935425,
+            "localization": 2.4931633472442627,
+            "representation": 0.0,
+            "relation": 0.017469851300120354
+          },
+          "counts": {
+            "detection": 15,
+            "localization": 6,
+            "representation": 0,
+            "relation": 229
+          },
+          "validation": {
+            "windows": 12,
+            "positive": 3,
+            "threshold": 0.4973536729812622,
+            "precision": 0.5,
+            "recall": 0.6666666666666666,
+            "f1": 0.5714285714285714,
+            "pr_auc_ap": 0.5833333333333333,
+            "localization_denominator": 0,
+            "mrr": null,
+            "gated_mrr": null,
+            "top1": null,
+            "gated_top1": null,
+            "top3": null,
+            "gated_top3": null,
+            "top5": null,
+            "gated_top5": null
+          },
+          "optimizer_updates": 1
+        }
+      ],
+      "training_audit": {
+        "teacher_used": true,
+        "teacher_unchanged": true,
+        "teacher_digest": "aca117ee3e75bd577ef8624538ee38452764788e4576adf3c7d123734dd16d5c",
+        "optimizer_updates": 1,
+        "device": "cpu"
+      }
+    },
+    "combined": {
+      "history": [
+        {
+          "epoch": 0,
+          "losses": {
+            "detection": 0.6961106061935425,
+            "localization": 2.4931633472442627,
+            "representation": 0.03642737865447998,
+            "relation": 0.017469851300120354
+          },
+          "counts": {
+            "detection": 15,
+            "localization": 6,
+            "representation": 180,
+            "relation": 229
+          },
+          "validation": {
+            "windows": 12,
+            "positive": 3,
+            "threshold": 0.4973785877227783,
+            "precision": 0.5,
+            "recall": 0.6666666666666666,
+            "f1": 0.5714285714285714,
+            "pr_auc_ap": 0.5833333333333333,
+            "localization_denominator": 0,
+            "mrr": null,
+            "gated_mrr": null,
+            "top1": null,
+            "gated_top1": null,
+            "top3": null,
+            "gated_top3": null,
+            "top5": null,
+            "gated_top5": null
+          },
+          "optimizer_updates": 1
+        }
+      ],
+      "training_audit": {
+        "teacher_used": true,
+        "teacher_unchanged": true,
+        "teacher_digest": "aca117ee3e75bd577ef8624538ee38452764788e4576adf3c7d123734dd16d5c",
+        "optimizer_updates": 1,
+        "device": "cpu"
+      }
+    }
+  }
+}

@@ -1,0 +1,205 @@
+"""Train/evaluate Students and run inference from graph-free node tensors."""
+import argparse
+import hashlib
+import json
+import random
+from pathlib import Path
+import numpy as np
+import torch
+from torch_geometric.loader import DataLoader
+from teacher.cli import device_for, predict, threshold_from, metrics, checkpoint_score
+from teacher.data import WindowDataset, dump
+from .data import NodeDataset, export_nodes, manifest_hash
+from .model import Student, BatchAdapter
+
+
+def load_teacher(path, metadata, device):
+    from teacher.model import Teacher
+    state = torch.load(path, map_location=device, weights_only=False)
+    if state['metadata'] != metadata:
+        raise ValueError('Teacher/cache metadata mismatch (features, services, normalization or protocol)')
+    model = Teacher(**state['model_config']).to(device)
+    model.load_state_dict(state['model'])
+    model.requires_grad_(False).eval()
+    return model, state
+
+
+def parameter_digest(model):
+    h = hashlib.sha256()
+    for value in model.state_dict().values():
+        h.update(value.detach().cpu().contiguous().numpy().tobytes())
+    return h.hexdigest()
+
+
+def load_student(path, device):
+    state = torch.load(path, map_location=device, weights_only=False)
+    if state.get('kind') != 'student':
+        raise ValueError('Expected Student checkpoint')
+    model = Student(**state['model_config']).to(device)
+    model.load_state_dict(state['model'])
+    return model.eval(), state
+
+
+def assert_cache(ds, state):
+    if ds.meta != state['metadata'] or ds.export_meta['source_manifest_sha256'] != state['manifest_sha256']:
+        raise ValueError('Student/cache metadata or split manifest mismatch')
+
+
+def train(args):
+    from .distill import objective
+    cfg = json.loads(Path(args.config).read_text())
+    weights = {k: float(cfg.get(k, 0 if k != 'lambda_loc' else 1)) for k in ('lambda_loc', 'lambda_repr', 'lambda_rel')}
+    if any(not np.isfinite(v) or v < 0 for v in weights.values()):
+        raise ValueError('Loss weights must be finite and nonnegative')
+    device = device_for(args.device)
+    torch.set_num_threads(cfg.get('threads', 2))
+    seed = cfg.get('seed', 42)
+    torch.manual_seed(seed); random.seed(seed); np.random.seed(seed)
+    nodes = NodeDataset(args.nodes, 'train'); val = NodeDataset(args.nodes, 'val')
+    kd = bool(weights['lambda_repr'] or weights['lambda_rel'])
+    teacher = None; teacher_state = {}; teacher_path = None; before = None
+    if kd:
+        teacher_path = args.teacher_checkpoint or cfg.get('teacher_checkpoint')
+        if not teacher_path or not args.cache:
+            raise ValueError('Distillation requires --cache and a Teacher checkpoint in config or CLI')
+        teacher, teacher_state = load_teacher(teacher_path, nodes.meta, device)
+        if manifest_hash(args.cache) != nodes.export_meta['source_manifest_sha256']:
+            raise ValueError('Graph and node caches must use the identical split manifest')
+        ds = WindowDataset(args.cache, 'train', teacher_state.get('config', {}).get('static_topology', False))
+        # Validate every actual training node, not just metadata or batch sizes.
+        for i in range(len(ds)):
+            graph, node = ds[i], nodes[i]
+            for key in ('x', 'service_id', 'candidate', 'y', 'target'):
+                if not torch.equal(getattr(graph, key), getattr(node, key)):
+                    raise ValueError(f'Graph/node cache alignment mismatch: {key}, window {i}')
+            if graph.window_id != node.window_id:
+                raise ValueError('Window order mismatch')
+        before = parameter_digest(teacher)
+    else:
+        ds = nodes
+    model_cfg = dict(node_dim=nodes[0].x.shape[-1], **cfg.get('model', {}))
+    model_cfg.setdefault('hidden', 64)
+    model_cfg.setdefault('output_dim', teacher_state.get('model_config', {}).get('hidden', 64))
+    # Teacher construction consumes RNG; reset so all ablations share initialization.
+    torch.manual_seed(seed); random.seed(seed); np.random.seed(seed)
+    model = Student(**model_cfg).to(device)
+    if weights['lambda_repr'] and model_cfg['output_dim'] != teacher_state['model_config'].get('hidden', 64):
+        raise ValueError('Student output_dim must equal Teacher hidden for representation loss')
+    opt = torch.optim.AdamW(model.parameters(), lr=cfg.get('lr', .001))
+    batch_size = args.batch_size or cfg.get('batch_size', 16)
+    loader = DataLoader(ds, batch_size=batch_size, shuffle=True)
+    out = Path(args.output); out.mkdir(parents=True, exist_ok=True)
+    history = []; best = (-1., -1., -1.); updates = 0
+    for epoch in range(args.epochs or cfg.get('epochs', 20)):
+        model.train(); sums = dict.fromkeys(('detection', 'localization', 'representation', 'relation'), 0.)
+        counts = dict.fromkeys(sums, 0)
+        for batch in loader:
+            batch = batch.to(device)
+            valid = getattr(batch, 'valid_node', torch.ones_like(batch.service_id, dtype=torch.bool))
+            batch.candidate = batch.candidate & valid
+            target = None
+            if teacher is not None:
+                with torch.no_grad():
+                    target = teacher(batch)
+            opt.zero_grad()
+            output = model(batch.x, batch.batch, valid)
+            loss, terms, n = objective(output, batch, weights, target)
+            if not torch.isfinite(loss):
+                raise ValueError('Nonfinite Student loss')
+            loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(), 5); opt.step(); updates += 1
+            for key in sums:
+                sums[key] += float(terms[key].detach()) * n[key]; counts[key] += n[key]
+        rows, _ = predict(BatchAdapter(model), DataLoader(val, batch_size=batch_size), device)
+        threshold = threshold_from(rows); report = metrics(rows, threshold)
+        entry = dict(epoch=epoch, losses={k: sums[k] / max(counts[k], 1) for k in sums},
+                     counts=counts, validation=report, optimizer_updates=updates)
+        history.append(entry); print(json.dumps(entry), flush=True)
+        score = checkpoint_score(report, cfg.get('min_validation_f1'))
+        if score > best:
+            best = score
+            torch.save(dict(kind='student', model=model.state_dict(), model_config=model_cfg,
+                            threshold=threshold, metadata=nodes.meta, config=cfg, epoch=epoch,
+                            validation=report, manifest_sha256=nodes.export_meta['source_manifest_sha256'],
+                            teacher_checkpoint=str(teacher_path) if teacher_path else None), out / 'best.pt')
+    unchanged = teacher is None or (parameter_digest(teacher) == before and all(p.grad is None for p in teacher.parameters()))
+    if not unchanged:
+        raise AssertionError('Frozen Teacher changed during Student training')
+    dump(out / 'history.json', history)
+    dump(out / 'training_audit.json', dict(teacher_used=kd, teacher_unchanged=unchanged,
+                                         teacher_digest=before, optimizer_updates=updates, device=str(device)))
+
+
+def evaluate(args):
+    device = device_for(args.device); torch.set_num_threads(2)
+    model, state = load_student(args.checkpoint, device)
+    ds = NodeDataset(args.nodes, args.split); assert_cache(ds, state)
+    rows, elapsed = predict(BatchAdapter(model), DataLoader(ds, batch_size=args.batch_size or 16), device)
+    report = metrics(rows, state['threshold'])
+    events = {e for r in ds.rows if r['y'] == 1 for e in r['event_ids']}
+    detected = {e for pred, r in zip(rows, ds.rows) if r['y'] == 1 and pred['probability'] >= state['threshold'] for e in r['event_ids']}
+    report.update(independent_events=len(events), detected_events=len(detected),
+                  event_recall=len(detected)/len(events) if events else None,
+                  forward_seconds=elapsed, checkpoint_epoch=state['epoch'],
+                  smoke_limit_per_group=ds.meta['smoke_limit_per_group'], protocol=ds.meta['config'].get('protocol', 'run'))
+    for row in rows:
+        row['ranking'] = [ds.meta['services'][i] for i in row['ranking']]
+        row['alert'] = row['probability'] >= state['threshold']
+        row['top_k'] = row['ranking'][:args.top_k] if row['alert'] else []
+    out = Path(args.output); out.mkdir(parents=True, exist_ok=True)
+    dump(out / 'evaluation.json', report); dump(out / 'predictions.json', rows)
+    print(json.dumps(report, indent=2))
+
+
+@torch.no_grad()
+def infer_payload(model, state, payload, device, top_k=5, raw=False):
+    """No labels, edges, graph construction, or Teacher required."""
+    x = torch.as_tensor(payload['x'], dtype=torch.float32, device=device)
+    membership = torch.as_tensor(payload['node_to_window'], dtype=torch.long, device=device)
+    ids = torch.as_tensor(payload['service_id'], dtype=torch.long, device=device)
+    valid = torch.as_tensor(payload.get('valid_node', [True]*len(x)), dtype=torch.bool, device=device)
+    candidate = torch.as_tensor(payload.get('candidate', [True]*len(x)), dtype=torch.bool, device=device) & valid
+    if ids.shape != (len(x),) or (ids < 0).any() or (ids >= len(state['metadata']['services'])).any():
+        raise ValueError('Invalid service IDs')
+    if raw:
+        # Raw here means pre-normalization cached features, already signed-log1p.
+        f = len(state['metadata']['mean'])
+        x = x.clone()
+        x[..., :f] = (x[..., :f] - x.new_tensor(state['metadata']['mean'])) / x.new_tensor(state['metadata']['std']) * x[..., f:]
+    if not torch.isfinite(x).all():
+        raise ValueError('Nonfinite input')
+    model.eval(); output = model(x, membership, valid)
+    result = []
+    for i, prob in enumerate(output['detection_logits'].sigmoid()):
+        idx = torch.where((membership == i) & candidate)[0]
+        if len(torch.unique(ids[membership == i])) != int((membership == i).sum()):
+            raise ValueError('Duplicate service ID within window')
+        order = idx[output['localization_logits'][idx].argsort(descending=True, stable=True)]
+        names = [state['metadata']['services'][j] for j in ids[order].tolist()]
+        alert = float(prob) >= state['threshold']
+        result.append(dict(window=i, probability=float(prob), alert=alert, ranking=names,
+                           localization_logits=output['localization_logits'][order].tolist(),
+                           top_k=names[:top_k] if alert else []))
+    return result
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument('command', choices=['export-nodes', 'train', 'evaluate', 'infer'])
+    p.add_argument('--config'); p.add_argument('--cache'); p.add_argument('--nodes')
+    p.add_argument('--output', required=True); p.add_argument('--checkpoint'); p.add_argument('--teacher-checkpoint')
+    p.add_argument('--epochs', type=int); p.add_argument('--batch-size', type=int)
+    p.add_argument('--device', default='auto', choices=['auto','cpu','cuda'])
+    p.add_argument('--split', default='test', choices=['train','val','test'])
+    p.add_argument('--input'); p.add_argument('--top-k', type=int, default=5)
+    p.add_argument('--unnormalized', action='store_true', help='Input is signed-log1p features plus masks, before z-score normalization')
+    args = p.parse_args()
+    if args.command == 'export-nodes': export_nodes(args.cache, args.output)
+    elif args.command == 'train': train(args)
+    elif args.command == 'evaluate': evaluate(args)
+    else:
+        device = device_for(args.device); torch.set_num_threads(2)
+        model, state = load_student(args.checkpoint, device)
+        payload = json.loads(Path(args.input).read_text())
+        dump(args.output, infer_payload(model, state, payload, device, args.top_k, args.unnormalized))
+
+if __name__ == '__main__': main()

@@ -1,0 +1,155 @@
+{
+  "scope": "model forward only; excludes disk IO, transfer, feature extraction and graph construction",
+  "hardware": "macOS-26.7.3-x86_64-i386-64bit",
+  "processor": "i386",
+  "torch": "2.2.2",
+  "device": "cpu",
+  "threads": 2,
+  "batch_size": 1,
+  "warmup": 10,
+  "repeats": 30,
+  "test_windows": 12,
+  "source_manifest_sha256": "e846ddd51bc60130870bbcd08ea83f7c9c97d3c49dea15a26b2e96ff93a320fb",
+  "models": {
+    "teacher": {
+      "metrics": {
+        "windows": 12,
+        "positive": 6,
+        "threshold": 0.6030679941177368,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "pr_auc_ap": 1.0,
+        "localization_denominator": 6,
+        "mrr": 1.0,
+        "gated_mrr": 1.0,
+        "top1": 1.0,
+        "gated_top1": 1.0,
+        "top3": 1.0,
+        "gated_top3": 1.0,
+        "top5": 1.0,
+        "gated_top5": 1.0,
+        "independent_events": 2,
+        "event_recall": 1.0
+      },
+      "parameters": 109698,
+      "latency_ms": {
+        "p50": 1.804925,
+        "p95": 2.5867195,
+        "measurements": 360
+      }
+    },
+    "supervised": {
+      "metrics": {
+        "windows": 12,
+        "positive": 6,
+        "threshold": 0.5090559720993042,
+        "precision": 1.0,
+        "recall": 0.8333333333333334,
+        "f1": 0.9090909090909091,
+        "pr_auc_ap": 1.0,
+        "localization_denominator": 6,
+        "mrr": 1.0,
+        "gated_mrr": 0.8333333333333334,
+        "top1": 1.0,
+        "gated_top1": 0.8333333333333334,
+        "top3": 1.0,
+        "gated_top3": 0.8333333333333334,
+        "top5": 1.0,
+        "gated_top5": 0.8333333333333334,
+        "independent_events": 2,
+        "event_recall": 1.0
+      },
+      "parameters": 45954,
+      "latency_ms": {
+        "p50": 1.0867895,
+        "p95": 1.7486958500000003,
+        "measurements": 360
+      }
+    },
+    "representation": {
+      "metrics": {
+        "windows": 12,
+        "positive": 6,
+        "threshold": 0.5091029405593872,
+        "precision": 1.0,
+        "recall": 0.8333333333333334,
+        "f1": 0.9090909090909091,
+        "pr_auc_ap": 1.0,
+        "localization_denominator": 6,
+        "mrr": 1.0,
+        "gated_mrr": 0.8333333333333334,
+        "top1": 1.0,
+        "gated_top1": 0.8333333333333334,
+        "top3": 1.0,
+        "gated_top3": 0.8333333333333334,
+        "top5": 1.0,
+        "gated_top5": 0.8333333333333334,
+        "independent_events": 2,
+        "event_recall": 1.0
+      },
+      "parameters": 45954,
+      "latency_ms": {
+        "p50": 1.0885250000000002,
+        "p95": 1.6579551,
+        "measurements": 360
+      }
+    },
+    "relation": {
+      "metrics": {
+        "windows": 12,
+        "positive": 6,
+        "threshold": 0.5092971324920654,
+        "precision": 1.0,
+        "recall": 0.8333333333333334,
+        "f1": 0.9090909090909091,
+        "pr_auc_ap": 1.0,
+        "localization_denominator": 6,
+        "mrr": 1.0,
+        "gated_mrr": 0.8333333333333334,
+        "top1": 1.0,
+        "gated_top1": 0.8333333333333334,
+        "top3": 1.0,
+        "gated_top3": 0.8333333333333334,
+        "top5": 1.0,
+        "gated_top5": 0.8333333333333334,
+        "independent_events": 2,
+        "event_recall": 1.0
+      },
+      "parameters": 45954,
+      "latency_ms": {
+        "p50": 1.0632570000000001,
+        "p95": 1.5444085,
+        "measurements": 360
+      }
+    },
+    "combined": {
+      "metrics": {
+        "windows": 12,
+        "positive": 6,
+        "threshold": 0.5092356204986572,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "pr_auc_ap": 1.0,
+        "localization_denominator": 6,
+        "mrr": 1.0,
+        "gated_mrr": 1.0,
+        "top1": 1.0,
+        "gated_top1": 1.0,
+        "top3": 1.0,
+        "gated_top3": 1.0,
+        "top5": 1.0,
+        "gated_top5": 1.0,
+        "independent_events": 2,
+        "event_recall": 1.0
+      },
+      "parameters": 45954,
+      "latency_ms": {
+        "p50": 1.055639,
+        "p95": 1.6921041500000003,
+        "measurements": 360
+      }
+    }
+  }
+}

@@ -91,3 +91,9 @@ Set `PROTOCOL=eadro` to use 10 one-second slices per window and slide by one sec
 For TT, set `STATIC_TOPOLOGY=1` to add dependencies from [Eadro's TT topology](https://github.com/BEbillionaireUSD/Eadro/blob/main/codes/preprocess/util.py) for directed calls missing in each window. The runtime transform preserves observed call features, marks supplemental edges with a static indicator, and works with existing caches. Set `MIN_VALIDATION_F1` to select the highest gated MRR among epochs meeting that validation F1 floor. If none qualifies, the script reports the fallback to the highest validation F1. Set `BATCH_SIZE` to override the configured batch size for throughput experiments.
 
 Set `CONTEXT_LOCALIZATION=1` to give the shared per-service localization head both the service embedding and the mean/max pooled embeddings of its own graph. This flag can be combined with `STATIC_TOPOLOGY=1` and reused with existing caches. Evaluation restores the head architecture from the checkpoint.
+
+## Student and knowledge distillation
+
+A graph-free Student now supports supervised training, representation distillation, relation distillation, and both distillation losses together. It reuses the Teacher's node features, normalization, labels, and cached splits. Its inference API needs only node sequences, window membership, service IDs for ranking, and optional masks; no Teacher or call graph is required.
+
+See [Student usage and architecture](docs/STUDENT.md) for node export, four mode configs, training/evaluation/inference commands, frozen-Teacher checks, and matched latency comparisons. Existing Teacher commands and model behavior remain unchanged.

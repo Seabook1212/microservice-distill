@@ -1,0 +1,121 @@
+import pytest
+import torch
+from torch_geometric.data import Data, Batch
+from student.model import Student
+from student.distill import objective, relation_pairs
+from student.cli import infer_payload
+from teacher.model import Teacher
+
+
+def sample(n, edges=None, positive=True):
+    edges = torch.tensor(edges if edges is not None else [[], []], dtype=torch.long)
+    return Data(x=torch.randn(n,4,34),edge_index=edges,original_edge_index=edges,
+                edge_attr=torch.zeros(edges.shape[1],9),service_id=torch.arange(n),
+                candidate=torch.ones(n,dtype=torch.bool),valid_node=torch.ones(n,dtype=torch.bool),
+                y=torch.tensor([float(positive)]),target=torch.tensor([n-1 if positive else -1]),
+                window_id=f'window-{n}',num_nodes=n)
+
+
+def test_mixed_sizes_no_graph_mask_and_streaming():
+    a,b=sample(2),sample(5)
+    b.valid_node[-1]=False
+    batch=Batch.from_data_list([a,b]); m=Student(34,8,8).eval()
+    out=m(batch.x,batch.batch,batch.valid_node)
+    single=m(a.x,torch.zeros(2,dtype=torch.long))
+    torch.testing.assert_close(out['detection_logits'][:1],single['detection_logits'])
+    torch.testing.assert_close(out['localization_logits'][:2],single['localization_logits'])
+    changed=batch.x.clone();changed[-1]*=100
+    torch.testing.assert_close(out['detection_logits'],m(changed,batch.batch,batch.valid_node)['detection_logits'])
+    hidden=None
+    for t in range(4):local,hidden=m.step(batch.x[:,t],hidden)
+    torch.testing.assert_close(local,out['h_local_student'])
+    # Refinement/scoring for one service cannot depend on another service.
+    changed=batch.x.clone();changed[0]+=30
+    torch.testing.assert_close(out['localization_logits'][1:],m(changed,batch.batch)['localization_logits'][1:])
+
+
+def test_pairs_and_frozen_teacher_updates():
+    batch=Batch.from_data_list([sample(3,[[0,1,0],[1,0,1]]),sample(2)])
+    extra=torch.tensor([[0,0,3,-1],[0,3,4,1]])
+    pairs=relation_pairs(torch.cat([batch.original_edge_index,extra],1),batch.batch,batch.valid_node)
+    assert pairs.tolist()==[[0,3],[1,4]]
+    teacher=Teacher(34,9,hidden=8,heads=2).eval().requires_grad_(False)
+    before={k:v.clone() for k,v in teacher.state_dict().items()}
+    student=Student(34,8,8);opt=torch.optim.AdamW(student.parameters())
+    with torch.no_grad():target=teacher(batch)
+    output=student(batch.x,batch.batch)
+    loss,terms,counts=objective(output,batch,dict(lambda_loc=1,lambda_repr=1,lambda_rel=1),target)
+    assert counts==dict(detection=2,localization=2,representation=5,relation=1)
+    assert torch.isfinite(loss)
+    loss.backward();opt.step()
+    assert all(p.grad is None for p in teacher.parameters())
+    assert all(torch.equal(v,before[k]) for k,v in teacher.state_dict().items())
+    assert student.gru.weight_ih_l0.grad.abs().sum()>0
+    target['service_id']=target['service_id'].flip(0)
+    with pytest.raises(ValueError,match='service_id'):objective(output,batch,dict(lambda_loc=1,lambda_repr=1,lambda_rel=1),target)
+
+
+@pytest.mark.parametrize('wr,wl',[(0,0),(1,0),(0,1),(1,1)])
+def test_modes_empty_edges_and_no_localization(wr,wl):
+    batch=Batch.from_data_list([sample(2,positive=False),sample(4,positive=False)])
+    model=Student(34,8,8);teacher=Teacher(34,9,hidden=8,heads=2).eval()
+    with torch.no_grad():target=teacher(batch) if wr or wl else None
+    loss,terms,counts=objective(model(batch.x,batch.batch),batch,dict(lambda_loc=1,lambda_repr=wr,lambda_rel=wl),target)
+    assert counts['localization']==counts['relation']==0
+    assert counts['representation']==(6 if wr else 0)
+    assert terms['relation']==0 and torch.isfinite(loss)
+    loss.backward()
+
+
+def test_inference_checkpoint_and_names(tmp_path):
+    from student.cli import load_student
+    model=Student(34,8,8)
+    state=dict(kind='student',model=model.state_dict(),model_config=dict(node_dim=34,hidden=8,output_dim=8),threshold=0.,metadata={'services':['a','b','c']})
+    path=tmp_path/'student.pt';torch.save(state,path)
+    loaded,saved=load_student(path,torch.device('cpu'))
+    payload=dict(x=torch.randn(3,4,34),node_to_window=[0,0,1],service_id=[2,0,1],candidate=[True,False,True])
+    rows=infer_payload(loaded,saved,payload,torch.device('cpu'))
+    assert rows[0]['ranking']==['c'] and rows[1]['ranking']==['b']
+    assert rows[0]['top_k']==['c']
+
+
+def test_representation_and_relations_math():
+    import torch.nn.functional as F
+    batch=Batch.from_data_list([sample(3,[[0,1,1,2],[1,0,2,1]])])
+    s=torch.tensor([[1.,0.],[0.,1.],[1.,1.]],requires_grad=True)
+    t=torch.tensor([[0.,1.],[0.,1.],[1.,0.]])
+    out=dict(h_student=s,detection_logits=torch.zeros(1,requires_grad=True),localization_logits=torch.zeros(3,requires_grad=True))
+    target=dict(h_teacher=t,node_to_window=batch.batch,service_id=batch.service_id,window_ids=batch.window_id)
+    _,terms,counts=objective(out,batch,dict(lambda_loc=1,lambda_repr=1,lambda_rel=1),target)
+    torch.testing.assert_close(terms['representation'],F.mse_loss(F.normalize(s,dim=-1),F.normalize(t,dim=-1)))
+    torch.testing.assert_close(terms['relation'],((torch.tensor([0.,2**-.5])-torch.tensor([1.,0.]))**2).mean())
+    assert counts['relation']==2
+
+
+def test_invalid_pair_nodes_and_membership_alignment():
+    from student.distill import check_alignment
+    batch=Batch.from_data_list([sample(2),sample(3)])
+    batch.valid_node[1]=False
+    edges=torch.tensor([[0,1,2,2,3],[1,0,3,3,2]])
+    assert relation_pairs(edges,batch.batch,batch.valid_node).tolist()==[[2],[3]]
+    target=dict(h_teacher=torch.zeros(5,8),service_id=batch.service_id,
+                node_to_window=batch.batch.flip(0),window_ids=batch.window_id)
+    with pytest.raises(ValueError,match='node_to_window'):check_alignment(batch,target)
+
+
+def test_node_export_has_no_edges_and_keeps_normalization(tmp_path):
+    import json
+    from student.data import export_nodes, NodeDataset
+    from teacher.data import FEATURES
+    root=tmp_path/'graphs';root.mkdir()
+    d=sample(2);d.x[...,len(FEATURES):]=1
+    torch.save(d,root/'sample.pt')
+    rows=[dict(file='sample.pt',split=s,edges=[{'caller':0,'callee':1}]) for s in ['train','val','test']]
+    (root/'manifest.json').write_text(json.dumps(rows))
+    meta=dict(features=FEATURES,mean=[1]*len(FEATURES),std=[2]*len(FEATURES),services=['a','b'],config={})
+    (root/'metadata.json').write_text(json.dumps(meta))
+    export_nodes(root,tmp_path/'nodes')
+    exported=NodeDataset(tmp_path/'nodes','test')[0]
+    assert 'edge_index' not in exported and 'edge_attr' not in exported
+    assert all('edges' not in r for r in json.loads((tmp_path/'nodes'/'manifest.json').read_text()))
+    torch.testing.assert_close(exported.x[...,:len(FEATURES)],(d.x[...,:len(FEATURES)]-1)/2)
