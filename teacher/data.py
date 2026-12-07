@@ -206,7 +206,7 @@ def read_run(run, services, cfg, adapter):
     return metrics, logs, calls, audit
 
 
-def make_graph(start, end, metrics, logs, calls, n, cfg):
+def make_graph(start, end, metrics, logs, calls, n, cfg, *, node_only=False):
     step = cfg['slice_seconds']; t = int(round((end-start)/step))
     values = np.zeros((n, t, len(FEATURES)), dtype=np.float32)
     mask = np.zeros_like(values)
@@ -239,7 +239,8 @@ def make_graph(start, end, metrics, logs, calls, n, cfg):
     for c in selected:
         ts,src,dst,lat,err,timeout,evidence = c
         j = min(t-1, math.ceil((ts-start)/step)-1)
-        groups[src,dst].append(c)
+        if not node_only:
+            groups[src,dst].append(c)
         nodes[dst,j,11].append(c); nodes[src,j,14].append(c)
     for (node,j,k), cs in nodes.items():
         values[node,j,k:k+2] = [len(cs), np.mean([c[3] for c in cs])]
@@ -247,6 +248,11 @@ def make_graph(start, end, metrics, logs, calls, n, cfg):
         errors = [c[4] for c in cs if c[4] is not None]
         if errors:
             values[node,j,k+2] = np.mean(errors); mask[node,j,k+2] = 1
+    values = np.sign(values)*np.log1p(np.abs(values))
+    data = Data(x=torch.from_numpy(np.concatenate([values,mask],-1)),
+                service_id=torch.arange(n), candidate=torch.ones(n,dtype=torch.bool), num_nodes=n)
+    if node_only:
+        return data, []
     edges, attrs, evidence = [], [], []
     for pair, cs in sorted(groups.items()):
         latency = [c[3] for c in cs]; errors = [c[4] for c in cs if c[4] is not None]; timeouts = [c[5] for c in cs if c[5] is not None]
@@ -260,8 +266,10 @@ def make_graph(start, end, metrics, logs, calls, n, cfg):
         reverse = edge_attr.clone(); reverse[:,-1] = -1
         edge_index = torch.cat([original, original.flip(0)],1)
         edge_attr = torch.cat([edge_attr,reverse],0)
-    values = np.sign(values)*np.log1p(np.abs(values))
-    return Data(x=torch.from_numpy(np.concatenate([values,mask],-1)), edge_index=edge_index, edge_attr=edge_attr, original_edge_index=original, service_id=torch.arange(n), candidate=torch.ones(n,dtype=torch.bool), num_nodes=n), evidence
+    data.edge_index = edge_index
+    data.edge_attr = edge_attr
+    data.original_edge_index = original
+    return data, evidence
 
 
 def preprocess(cfg, out, limit=0):

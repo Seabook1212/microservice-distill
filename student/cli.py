@@ -48,25 +48,32 @@ def assert_cache(ds, state):
 def train(args):
     from .distill import objective
     cfg = json.loads(Path(args.config).read_text())
-    weights = {k: float(cfg.get(k, 0 if k != 'lambda_loc' else 1)) for k in ('lambda_loc', 'lambda_repr', 'lambda_rel')}
+    weights = {k: float(cfg.get(k, 0 if k != 'lambda_loc' else 1))
+               for k in ('lambda_loc', 'lambda_repr', 'lambda_rel', 'lambda_logits', 'lambda_context')}
     if any(not np.isfinite(v) or v < 0 for v in weights.values()):
         raise ValueError('Loss weights must be finite and nonnegative')
+    temperature = float(cfg.get('logits_temperature', 2.0))
+    if weights['lambda_logits'] and (not np.isfinite(temperature) or temperature <= 0):
+        raise ValueError('Logits temperature must be finite and positive')
     device = device_for(args.device)
     torch.set_num_threads(cfg.get('threads', 2))
     seed = cfg.get('seed', 42)
     torch.manual_seed(seed); random.seed(seed); np.random.seed(seed)
     nodes = NodeDataset(args.nodes, 'train'); val = NodeDataset(args.nodes, 'val')
-    kd = bool(weights['lambda_repr'] or weights['lambda_rel'])
+    if args.cache:
+        graph_meta = json.loads((Path(args.cache) / 'metadata.json').read_text())
+        if graph_meta != nodes.meta or manifest_hash(args.cache) != nodes.export_meta['source_manifest_sha256']:
+            raise ValueError('Graph and node caches must use identical metadata and split manifests')
+    kd = any(weights[k] for k in ('lambda_repr', 'lambda_rel', 'lambda_logits', 'lambda_context'))
     teacher = None; teacher_state = {}; teacher_path = None; before = None
     if kd:
         teacher_path = args.teacher_checkpoint or cfg.get('teacher_checkpoint')
         if not teacher_path or not args.cache:
             raise ValueError('Distillation requires --cache and a Teacher checkpoint in config or CLI')
         teacher, teacher_state = load_teacher(teacher_path, nodes.meta, device)
-        if manifest_hash(args.cache) != nodes.export_meta['source_manifest_sha256']:
-            raise ValueError('Graph and node caches must use the identical split manifest')
         ds = WindowDataset(args.cache, 'train', teacher_state.get('config', {}).get('static_topology', False))
         # Validate every actual training node, not just metadata or batch sizes.
+        print(f'Checking graph/node alignment for {len(ds):,} training windows', flush=True)
         for i in range(len(ds)):
             graph, node = ds[i], nodes[i]
             for key in ('x', 'service_id', 'candidate', 'y', 'target'):
@@ -80,18 +87,23 @@ def train(args):
     model_cfg = dict(node_dim=nodes[0].x.shape[-1], **cfg.get('model', {}))
     model_cfg.setdefault('hidden', 64)
     model_cfg.setdefault('output_dim', teacher_state.get('model_config', {}).get('hidden', 64))
+    if args.context_localization:
+        model_cfg['context_localization'] = True
     # Teacher construction consumes RNG; reset so all ablations share initialization.
     torch.manual_seed(seed); random.seed(seed); np.random.seed(seed)
     model = Student(**model_cfg).to(device)
-    if weights['lambda_repr'] and model_cfg['output_dim'] != teacher_state['model_config'].get('hidden', 64):
-        raise ValueError('Student output_dim must equal Teacher hidden for representation loss')
+    if (weights['lambda_repr'] or weights['lambda_context']) and model_cfg['output_dim'] != teacher_state['model_config'].get('hidden', 64):
+        raise ValueError('Student output_dim must equal Teacher hidden for representation or context distillation')
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.get('lr', .001))
-    batch_size = args.batch_size or cfg.get('batch_size', 16)
+    batch_size = args.batch_size if args.batch_size is not None else cfg.get('batch_size', 16)
+    epochs = args.epochs if args.epochs is not None else cfg.get('epochs', 20)
+    if batch_size < 1 or epochs < 1:
+        raise ValueError('Batch size and epoch count must be positive')
     loader = DataLoader(ds, batch_size=batch_size, shuffle=True)
     out = Path(args.output); out.mkdir(parents=True, exist_ok=True)
     history = []; best = (-1., -1., -1.); updates = 0
-    for epoch in range(args.epochs or cfg.get('epochs', 20)):
-        model.train(); sums = dict.fromkeys(('detection', 'localization', 'representation', 'relation'), 0.)
+    for epoch in range(epochs):
+        model.train(); sums = dict.fromkeys(('detection', 'localization', 'representation', 'relation', 'logits', 'context'), 0.)
         counts = dict.fromkeys(sums, 0)
         for batch in loader:
             batch = batch.to(device)
@@ -103,7 +115,7 @@ def train(args):
                     target = teacher(batch)
             opt.zero_grad()
             output = model(batch.x, batch.batch, valid)
-            loss, terms, n = objective(output, batch, weights, target)
+            loss, terms, n = objective(output, batch, weights, target, temperature)
             if not torch.isfinite(loss):
                 raise ValueError('Nonfinite Student loss')
             loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(), 5); opt.step(); updates += 1
@@ -114,6 +126,10 @@ def train(args):
         entry = dict(epoch=epoch, losses={k: sums[k] / max(counts[k], 1) for k in sums},
                      counts=counts, validation=report, optimizer_updates=updates)
         history.append(entry); print(json.dumps(entry), flush=True)
+        if epoch == 0 and weights['lambda_rel'] and counts['relation'] == 0:
+            print('Relation distillation is enabled but the training cache has no eligible observed call pairs.', flush=True)
+        if epoch == 0 and weights['lambda_logits'] and counts['logits'] == 0:
+            raise ValueError('Logits distillation requires labeled fault windows with at least two valid candidates')
         score = checkpoint_score(report, cfg.get('min_validation_f1'))
         if score > best:
             best = score
@@ -136,11 +152,13 @@ def evaluate(args):
     rows, elapsed = predict(BatchAdapter(model), DataLoader(ds, batch_size=args.batch_size or 16), device)
     report = metrics(rows, state['threshold'])
     events = {e for r in ds.rows if r['y'] == 1 for e in r['event_ids']}
-    detected = {e for pred, r in zip(rows, ds.rows) if r['y'] == 1 and pred['probability'] >= state['threshold'] for e in r['event_ids']}
+    detected = {e for pred, r in zip(rows, ds.rows, strict=True) if r['y'] == 1 and pred['probability'] >= state['threshold'] for e in r['event_ids']}
     report.update(independent_events=len(events), detected_events=len(detected),
                   event_recall=len(detected)/len(events) if events else None,
                   forward_seconds=elapsed, checkpoint_epoch=state['epoch'],
-                  smoke_limit_per_group=ds.meta['smoke_limit_per_group'], protocol=ds.meta['config'].get('protocol', 'run'))
+                  smoke_limit_per_group=ds.meta['smoke_limit_per_group'], protocol=ds.meta['config'].get('protocol', 'run'),
+                  context_localization=state['model_config'].get('context_localization', False),
+                  lambda_context=state['config'].get('lambda_context', 0))
     for row in rows:
         row['ranking'] = [ds.meta['services'][i] for i in row['ranking']]
         row['alert'] = row['probability'] >= state['threshold']
@@ -188,11 +206,25 @@ def main():
     p.add_argument('--config'); p.add_argument('--cache'); p.add_argument('--nodes')
     p.add_argument('--output', required=True); p.add_argument('--checkpoint'); p.add_argument('--teacher-checkpoint')
     p.add_argument('--epochs', type=int); p.add_argument('--batch-size', type=int)
+    p.add_argument('--context-localization', action='store_true', help='Use each window’s pooled context for per-service ranking')
     p.add_argument('--device', default='auto', choices=['auto','cpu','cuda'])
     p.add_argument('--split', default='test', choices=['train','val','test'])
     p.add_argument('--input'); p.add_argument('--top-k', type=int, default=5)
     p.add_argument('--unnormalized', action='store_true', help='Input is signed-log1p features plus masks, before z-score normalization')
     args = p.parse_args()
+    required = {
+        'export-nodes': ('cache',),
+        'train': ('config', 'nodes'),
+        'evaluate': ('nodes', 'checkpoint'),
+        'infer': ('input', 'checkpoint'),
+    }
+    for name in required[args.command]:
+        if getattr(args, name) is None:
+            p.error(f'{args.command} requires --{name}')
+    if args.batch_size is not None and args.batch_size < 1:
+        p.error('--batch-size must be positive')
+    if args.epochs is not None and args.epochs < 1:
+        p.error('--epochs must be positive')
     if args.command == 'export-nodes': export_nodes(args.cache, args.output)
     elif args.command == 'train': train(args)
     elif args.command == 'evaluate': evaluate(args)

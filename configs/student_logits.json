@@ -1,0 +1,17 @@
+{
+  "teacher_checkpoint": null,
+  "lambda_loc": 1.0,
+  "lambda_repr": 0,
+  "lambda_rel": 0,
+  "lambda_logits": 1.0,
+  "logits_temperature": 2.0,
+  "batch_size": 16,
+  "epochs": 20,
+  "seed": 42,
+  "threads": 2,
+  "lr": 0.001,
+  "model": {
+    "hidden": 64,
+    "output_dim": 64
+  }
+}

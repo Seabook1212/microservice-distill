@@ -45,7 +45,7 @@ def test_pairs_and_frozen_teacher_updates():
     with torch.no_grad():target=teacher(batch)
     output=student(batch.x,batch.batch)
     loss,terms,counts=objective(output,batch,dict(lambda_loc=1,lambda_repr=1,lambda_rel=1),target)
-    assert counts==dict(detection=2,localization=2,representation=5,relation=1)
+    assert counts==dict(detection=2,localization=2,representation=5,relation=1,logits=0,context=0)
     assert torch.isfinite(loss)
     loss.backward();opt.step()
     assert all(p.grad is None for p in teacher.parameters())
@@ -90,6 +90,58 @@ def test_representation_and_relations_math():
     torch.testing.assert_close(terms['representation'],F.mse_loss(F.normalize(s,dim=-1),F.normalize(t,dim=-1)))
     torch.testing.assert_close(terms['relation'],((torch.tensor([0.,2**-.5])-torch.tensor([1.,0.]))**2).mean())
     assert counts['relation']==2
+
+
+def test_localization_logits_distillation_respects_candidates_and_labels():
+    import torch.nn.functional as F
+    from student.distill import localization_logits_loss
+
+    labeled, normal, masked = sample(3), sample(2, positive=False), sample(2)
+    labeled.candidate[1] = False
+    masked.valid_node[-1] = False
+    batch = Batch.from_data_list([labeled, normal, masked])
+    student = torch.arange(7, dtype=torch.float32).requires_grad_()
+    teacher = (-student.detach()).requires_grad_()
+    temperature = 2.
+    loss, count = localization_logits_loss(student, teacher, batch, batch.valid_node, temperature)
+    indices = [0, 2]
+    expected = temperature ** 2 * F.kl_div(
+        (student[indices] / temperature).log_softmax(0),
+        (teacher[indices] / temperature).softmax(0),
+        reduction='sum',
+    )
+    assert count == 1
+    torch.testing.assert_close(loss, expected)
+    loss.backward()
+    assert teacher.grad is None
+    assert student.grad[[1, 3, 4, 5, 6]].eq(0).all()
+    assert student.grad[indices].abs().sum() > 0
+
+
+def test_context_localization_and_distillation():
+    import torch.nn.functional as F
+
+    a, b = sample(2), sample(3, positive=False)
+    b.valid_node[-1] = False
+    batch = Batch.from_data_list([a, b])
+    student = Student(34, 8, 8, context_localization=True).eval()
+    out = student(batch.x, batch.batch, batch.valid_node)
+    alone = student(a.x, torch.zeros(2, dtype=torch.long))
+    torch.testing.assert_close(out['localization_logits'][:2], alone['localization_logits'])
+    assert student.localization[0].in_features == 24
+    teacher = torch.randn(5, 8, requires_grad=True)
+    target = dict(h_teacher=teacher, node_to_window=batch.batch, service_id=batch.service_id,
+                  window_ids=batch.window_id)
+    total, terms, counts = objective(
+        out, batch, dict(lambda_loc=1, lambda_repr=0, lambda_rel=0, lambda_context=1), target
+    )
+    groups = (teacher[:2], teacher[2:4])
+    pooled = torch.stack([torch.cat((h.mean(0), h.amax(0))) for h in groups])
+    expected = (F.normalize(out['graph_context']) - F.normalize(pooled)).square().sum(-1).mean()
+    torch.testing.assert_close(terms['context'], expected)
+    assert counts['context'] == 2
+    total.backward()
+    assert teacher.grad is None
 
 
 def test_invalid_pair_nodes_and_membership_alignment():

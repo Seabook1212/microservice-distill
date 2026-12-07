@@ -3,9 +3,15 @@ from torch import nn
 from torch_geometric.nn import global_mean_pool, global_max_pool
 
 
+def pool_context(h, membership, valid, windows):
+    nodes, groups = h[valid], membership[valid]
+    return torch.cat([global_mean_pool(nodes, groups, size=windows),
+                      global_max_pool(nodes, groups, size=windows)], dim=-1)
+
+
 class Student(nn.Module):
     """Node sequences only. No graph, pair features, or Teacher dependency."""
-    def __init__(self, node_dim, hidden=64, output_dim=64):
+    def __init__(self, node_dim, hidden=64, output_dim=64, context_localization=False):
         super().__init__()
         self.project = nn.Sequential(nn.Linear(node_dim, hidden), nn.ReLU())
         self.gru = nn.GRU(hidden, hidden, batch_first=True)
@@ -13,7 +19,9 @@ class Student(nn.Module):
                                     nn.Linear(output_dim, output_dim))
         self.detection = nn.Sequential(nn.Linear(2 * output_dim, output_dim), nn.ReLU(),
                                        nn.Linear(output_dim, 1))
-        self.localization = nn.Sequential(nn.Linear(output_dim, max(1, output_dim // 2)),
+        self.context_localization = context_localization
+        localization_dim = 3 * output_dim if context_localization else output_dim
+        self.localization = nn.Sequential(nn.Linear(localization_dim, max(1, output_dim // 2)),
                                           nn.ReLU(), nn.Linear(max(1, output_dim // 2), 1))
 
     def step(self, time_slice, hidden=None):
@@ -34,11 +42,12 @@ class Student(nn.Module):
         _, state = self.gru(self.project(x))  # Reset state for every fixed window.
         local = state[0]
         h = self.refine(local)  # Feature dimension only; never mixes services.
-        pooled = torch.cat([global_mean_pool(h[valid_node], node_to_window[valid_node], size=windows),
-                            global_max_pool(h[valid_node], node_to_window[valid_node], size=windows)], -1)
+        pooled = pool_context(h, node_to_window, valid_node, windows)
+        local_input = torch.cat([h, pooled[node_to_window]], dim=-1) if self.context_localization else h
         return dict(h_local_student=local, h_student=h,
+                    graph_context=pooled,
                     detection_logits=self.detection(pooled).flatten(),
-                    localization_logits=self.localization(h).flatten(), node_to_window=node_to_window)
+                    localization_logits=self.localization(local_input).flatten(), node_to_window=node_to_window)
 
 
 class BatchAdapter(nn.Module):
