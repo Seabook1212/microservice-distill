@@ -3,15 +3,44 @@ from torch import nn
 from torch.nn import functional as F
 from torch_geometric.nn import GATv2Conv, global_mean_pool, global_max_pool
 
+from .graph_encoders import DSNN, Dune, GDT
+from .temporal import MambaSL, TemporalTransformer
+
+TEMPORAL_ENCODERS = ('gru', 'mambasl', 'transformer')
+GRAPH_ENCODERS = ('gatv2', 'gdt', 'dune', 'dsnn')
+
 
 class Teacher(nn.Module):
     def __init__(self, node_dim, edge_dim, hidden=64, layers=2, heads=4, dropout=.1,
-                 context_localization=False):
+                 context_localization=False, temporal_encoder='gru', graph_encoder='gatv2',
+                 temporal_options=None, graph_options=None):
         super().__init__()
-        self.project=nn.Sequential(nn.Linear(node_dim,hidden),nn.ReLU())
-        self.gru=nn.GRU(hidden,hidden,batch_first=True)
-        self.gats=nn.ModuleList([GATv2Conv(hidden,hidden,heads=heads,concat=False,edge_dim=edge_dim,dropout=dropout,add_self_loops=False) for _ in range(layers)])
-        self.norms=nn.ModuleList([nn.LayerNorm(hidden) for _ in range(layers)])
+        if temporal_encoder not in TEMPORAL_ENCODERS or graph_encoder not in GRAPH_ENCODERS:
+            raise ValueError(f'Unknown Teacher encoders: {temporal_encoder}, {graph_encoder}')
+        self.temporal_encoder = temporal_encoder
+        self.graph_encoder = graph_encoder
+        temporal_options = temporal_options or {}
+        graph_options = graph_options or {}
+        if temporal_encoder != 'mambasl':
+            self.project=nn.Sequential(nn.Linear(node_dim,hidden),nn.ReLU())
+        if temporal_encoder == 'gru':
+            if temporal_options:
+                raise ValueError('GRU does not accept temporal_options')
+            self.gru=nn.GRU(hidden,hidden,batch_first=True)
+        elif temporal_encoder == 'transformer':
+            self.temporal = TemporalTransformer(hidden, **{'dropout': dropout, **temporal_options})
+        else:
+            self.temporal = MambaSL(node_dim, hidden, **{'dropout': dropout, **temporal_options})
+        if graph_encoder == 'gatv2':
+            if graph_options:
+                raise ValueError('GATv2 does not accept graph_options')
+            self.gats=nn.ModuleList([GATv2Conv(hidden,hidden,heads=heads,concat=False,edge_dim=edge_dim,dropout=dropout,add_self_loops=False) for _ in range(layers)])
+            self.norms=nn.ModuleList([nn.LayerNorm(hidden) for _ in range(layers)])
+        elif graph_encoder == 'gdt':
+            self.graph = GDT(hidden, edge_dim, layers, heads, dropout, **graph_options)
+        else:
+            encoder = Dune if graph_encoder == 'dune' else DSNN
+            self.graph = encoder(hidden, edge_dim, layers, dropout, **graph_options)
         self.dropout=dropout
         self.detection=nn.Sequential(nn.Linear(2*hidden,hidden),nn.ReLU(),nn.Linear(hidden,1))
         self.context_localization = context_localization
@@ -20,14 +49,29 @@ class Teacher(nn.Module):
 
     def step(self, time_slice, hidden=None):
         """[N,F], [1,N,D] -> [N,D], [1,N,D]. Caller owns reset/history."""
+        if self.temporal_encoder != 'gru':
+            raise ValueError('Teacher.step is available for GRU only')
         value,state=self.gru(self.project(time_slice).unsqueeze(1),hidden)
         return value[:,0],state
 
     def forward(self, batch):
-        _,state=self.gru(self.project(batch.x))
-        local=state[0];h=local
-        for gat,norm in zip(self.gats,self.norms):
-            h=norm(h+F.dropout(F.elu(gat(h,batch.edge_index,batch.edge_attr)),p=self.dropout,training=self.training))
+        if self.temporal_encoder == 'gru':
+            _, state = self.gru(self.project(batch.x))
+            local = state[0]
+        else:
+            valid = getattr(batch, 'time_valid', None)
+            sequence = batch.x
+            if self.temporal_encoder == 'transformer':
+                if valid is not None:
+                    sequence = sequence.masked_fill(~valid[..., None], 0)
+                sequence = self.project(sequence)
+            local = self.temporal(sequence, valid)
+        h = local
+        if self.graph_encoder == 'gatv2':
+            for gat,norm in zip(self.gats,self.norms):
+                h=norm(h+F.dropout(F.elu(gat(h,batch.edge_index,batch.edge_attr)),p=self.dropout,training=self.training))
+        else:
+            h = self.graph(h, batch)
         pooled=torch.cat([global_mean_pool(h,batch.batch),global_max_pool(h,batch.batch)],-1)
         localization_input = torch.cat([h, pooled[batch.batch]], dim=-1) if self.context_localization else h
         return dict(h_local=local,h_teacher=h,detection_logits=self.detection(pooled).flatten(),localization_logits=self.localization(localization_input).flatten(),node_to_window=batch.batch,service_id=batch.service_id,window_ids=batch.window_id,original_edge_index=batch.original_edge_index)

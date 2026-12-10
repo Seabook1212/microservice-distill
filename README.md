@@ -97,3 +97,7 @@ Set `CONTEXT_LOCALIZATION=1` to give the shared per-service localization head bo
 A graph-free Student now supports supervised training, representation distillation, relation distillation, and both distillation losses together. It reuses the Teacher's node features, normalization, labels, and cached splits. Its inference API needs only node sequences, window membership, service IDs for ranking, and optional masks; no Teacher or call graph is required.
 
 See [Student usage and architecture](docs/STUDENT.md) for node export, four mode configs, training/evaluation/inference commands, frozen-Teacher checks, and matched latency comparisons. Existing Teacher commands and model behavior remain unchanged.
+
+## Teacher encoder comparisons
+
+The same training and evaluation commands support GRU, MambaSL and a temporal Transformer, plus GATv2, GDT-style attention, Dune and edge-aware DSNN. See [Teacher encoder comparisons](docs/teacher-encoders.md) for the six experiment commands, source references, model options and timing definitions.

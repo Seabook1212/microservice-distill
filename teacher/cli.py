@@ -10,7 +10,7 @@ import torch
 from torch_geometric.loader import DataLoader
 
 from .data import preprocess, WindowDataset, dump, protocol_config
-from .model import Teacher, loss_fn
+from .model import GRAPH_ENCODERS, TEMPORAL_ENCODERS, Teacher, loss_fn
 
 
 def device_for(name):
@@ -33,9 +33,9 @@ def predict(model,loader,device):
     model.eval(); rows=[]; duration=0
     for batch in loader:
         batch=batch.to(device)
-        if device.type=='cuda':torch.cuda.synchronize()
+        if device.type=='cuda':torch.cuda.synchronize(device)
         start=time.perf_counter();o=model(batch)
-        if device.type=='cuda':torch.cuda.synchronize()
+        if device.type=='cuda':torch.cuda.synchronize(device)
         duration+=time.perf_counter()-start
         for i in range(batch.num_graphs):
             lo=int(batch.ptr[i]);hi=int(batch.ptr[i+1]);valid=torch.where(batch.candidate[lo:hi])[0]
@@ -84,6 +84,9 @@ def train(args,cfg,device):
     model=Teacher(**model_cfg).to(device);opt=torch.optim.AdamW(model.parameters(),lr=cfg.get('lr',.001))
     loader=DataLoader(ds,batch_size=cfg.get('batch_size',16),shuffle=True)
     history=[];best=(-1., -1., -1.)
+    if device.type == 'cuda':
+        torch.cuda.synchronize(device)
+    started = time.perf_counter()
     for epoch in range(args.epochs or cfg.get('epochs',20)):
         model.train(); losses=[]
         for batch in loader:
@@ -99,14 +102,24 @@ def train(args,cfg,device):
         if score > best:
             best=score;torch.save(dict(model=model.state_dict(),model_config=model_cfg,threshold=threshold,metadata=ds.meta,epoch=epoch,config=cfg,validation=report),out/'best.pt')
         print(json.dumps(history[-1]),flush=True)
+    if device.type == 'cuda':
+        torch.cuda.synchronize(device)
     dump(out/'history.json',history)
+    dump(out/'training.json', dict(
+        training_seconds=time.perf_counter() - started, epochs=len(history),
+        batch_size=loader.batch_size, device=str(device), seed=cfg.get('seed',42),
+        train_windows=len(ds), validation_windows=len(val),
+        parameters=sum(p.numel() for p in model.parameters()), model_config=model_cfg,
+    ))
     if min_f1 is not None and best[0] != 1:
         print('No epoch met the validation F1 floor with a defined gated MRR. Using the best validation F1 checkpoint.', file=sys.stderr)
 
 
 def evaluate(args,device):
-    torch.set_num_threads(2);state=torch.load(args.checkpoint,map_location=device,weights_only=False)
+    started = time.perf_counter()
+    state=torch.load(args.checkpoint,map_location=device,weights_only=False)
     cfg = state.get('config', {})
+    torch.set_num_threads(cfg.get('threads', 2))
     static_topology = cfg.get('static_topology', False)
     ds=WindowDataset(args.cache,args.split,static_topology)
     if ds.meta!=state['metadata']:raise ValueError('Checkpoint/cache metadata mismatch')
@@ -124,6 +137,8 @@ def evaluate(args,device):
         independent_events=len(events), detected_events=len(detected_events),
         event_recall=len(detected_events) / len(events) if events else None,
         forward_seconds=elapsed,
+        device=str(device), batch_size=cfg.get('batch_size', 16), seed=cfg.get('seed',42),
+        parameters=sum(p.numel() for p in model.parameters()), model_config=state['model_config'],
         peak_cuda_bytes=torch.cuda.max_memory_allocated() if device.type=='cuda' else None,
         checkpoint_epoch=state['epoch'], smoke_limit_per_group=ds.meta['smoke_limit_per_group'],
         protocol=ds.meta['config'].get('protocol', 'run'),
@@ -135,7 +150,9 @@ def evaluate(args,device):
     for row in rows:
         row['ranking']=[ds.meta['services'][i] for i in row['ranking']]
         row['alert']=row['probability']>=state['threshold'];row['top_k']=row['ranking'][:args.top_k] if row['alert'] else []
-    out=Path(args.output);out.mkdir(parents=True,exist_ok=True);dump(out/'evaluation.json',report);dump(out/'predictions.json',rows);print(json.dumps(report,indent=2))
+    out=Path(args.output);out.mkdir(parents=True,exist_ok=True);dump(out/'predictions.json',rows)
+    report['test_seconds'] = time.perf_counter() - started
+    dump(out/'evaluation.json',report);print(json.dumps(report,indent=2))
 
 
 def main():
@@ -145,6 +162,8 @@ def main():
     p.add_argument('--min-validation-f1', type=float, help='Prefer gated MRR among checkpoints meeting this F1 floor')
     p.add_argument('--batch-size', type=int, help='Override the training batch size')
     p.add_argument('--context-localization', action='store_true', help='Use graph context in per-service localization')
+    p.add_argument('--temporal-encoder', choices=TEMPORAL_ENCODERS, help='Override the Teacher temporal encoder for training')
+    p.add_argument('--graph-encoder', choices=GRAPH_ENCODERS, help='Override the Teacher graph encoder for training')
     args=p.parse_args()
     cfg=json.loads(Path(args.config).read_text()) if args.config else None
     if args.data_root:cfg['data_root']=args.data_root
@@ -158,6 +177,10 @@ def main():
         p.error(str(exc))
     print(f'Using {device} (PyTorch {torch.__version__})', file=sys.stderr, flush=True)
     if args.command == 'train':
+        if args.temporal_encoder:
+            cfg['model']['temporal_encoder'] = args.temporal_encoder
+        if args.graph_encoder:
+            cfg['model']['graph_encoder'] = args.graph_encoder
         if args.context_localization:
             cfg['model']['context_localization'] = True
         if args.static_topology:
