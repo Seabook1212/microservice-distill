@@ -82,7 +82,9 @@ def train(args,cfg,device):
     out=Path(args.output);out.mkdir(parents=True,exist_ok=True)
     model_cfg=dict(node_dim=ds[0].x.shape[-1],edge_dim=ds[0].edge_attr.shape[-1],**cfg['model'])
     model=Teacher(**model_cfg).to(device);opt=torch.optim.AdamW(model.parameters(),lr=cfg.get('lr',.001))
-    loader=DataLoader(ds,batch_size=cfg.get('batch_size',16),shuffle=True)
+    # Encoder initialization consumes different amounts of RNG across variants.
+    shuffle_rng = torch.Generator().manual_seed(cfg.get('seed', 42))
+    loader=DataLoader(ds,batch_size=cfg.get('batch_size',16),shuffle=True,generator=shuffle_rng)
     history=[];best=(-1., -1., -1.)
     if device.type == 'cuda':
         torch.cuda.synchronize(device)
@@ -165,6 +167,8 @@ def main():
     p.add_argument('--temporal-encoder', choices=TEMPORAL_ENCODERS, help='Override the Teacher temporal encoder for training')
     p.add_argument('--graph-encoder', choices=GRAPH_ENCODERS, help='Override the Teacher graph encoder for training')
     args=p.parse_args()
+    if args.epochs is not None and args.epochs < 1:
+        p.error('--epochs must be positive')
     cfg=json.loads(Path(args.config).read_text()) if args.config else None
     if args.data_root:cfg['data_root']=args.data_root
     if args.command == 'preprocess':

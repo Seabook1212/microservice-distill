@@ -11,33 +11,16 @@ All six variants use the same window cache, data split, supervised losses, mean/
 | GRU + Dune | `gru` | `dune` |
 | GRU + DSNN | `gru` | `dsnn` |
 
-Use an existing graph window cache for each application. The following runs the six combinations per dataset with the current configurations. Edit the cache variables to use full caches. For a smoke run, point them at `artifacts/tt-smoke` and `artifacts/sn-smoke`, use `DEVICE=cpu`, and append `--epochs 1` to the train command. TrainTicket uses the optional static prior consistently across all six models in this example.
+Use an existing graph window cache. The comparison script validates the cache once, then trains and tests the six variants serially:
 
 ```bash
-set -e
-TT_CACHE=artifacts/tt
-SN_CACHE=artifacts/sn
-DEVICE=auto
-for app in tt sn; do
-  topology=()
-  if [ "$app" = tt ]; then
-    cache="$TT_CACHE"
-    topology=(--static-topology)
-  else
-    cache="$SN_CACHE"
-  fi
-  for pair in gru:gatv2 mambasl:gatv2 transformer:gatv2 gru:gdt gru:dune gru:dsnn; do
-    temporal=${pair%:*}
-    graph=${pair#*:}
-    out="artifacts/teacher-comparison/$app/$temporal-$graph"
-    python -m teacher.cli train --config "configs/$app.json" --cache "$cache" \
-      --output "$out" --device "$DEVICE" --context-localization "${topology[@]}" \
-      --temporal-encoder "$temporal" --graph-encoder "$graph"
-    python -m teacher.cli evaluate --cache "$cache" --checkpoint "$out/best.pt" \
-      --output "$out" --device "$DEVICE"
-  done
-done
+CACHE_DIR=artifacts/tt-full.6sajYN/cache DEVICE=cuda MIN_VALIDATION_F1=0.995 \
+  bash scripts/compare_teacher_encoders.sh tt
 ```
+
+For a quick verification, use a smoke cache and set `DEVICE=cpu EPOCHS=1`. For SocialNetwork, use its cache and pass `sn`. The script enables the context-aware ranking head for both apps and the static prior for TT. Set `CONTEXT_LOCALIZATION=0` or `STATIC_TOPOLOGY=0` to disable these defaults for the repository configurations. Override epochs or batch size for all variants together via `EPOCHS` or `BATCH_SIZE`. The batch shuffle uses a separate seeded generator, so each encoder receives the same window order per epoch.
+
+Each comparison writes one `comparison.csv` in a fresh directory under `artifacts/`, along with the input manifest hash, per-variant logs, checkpoints, and predictions. The CSV includes detection and ranking quality, train and test times, test forward time, parameters, and peak CUDA allocation during evaluation.
 
 The original validation F1 rule selects the threshold. Checkpoints use validation F1 and gated MRR according to the repository's existing selection policy. Pass the same `--min-validation-f1` to every training command if using the optional F1 floor. Set the same `seed` and `batch_size` in both datasets' configs to repeat at matched settings. Training writes `training.json` and the existing per-epoch `history.json`. Evaluation writes `evaluation.json` and named-service `predictions.json`. Compare detection F1, `gated_top1`, `gated_top3`, `gated_top5`, and `gated_mrr`. The gated ranking denominator is the set of valid positive windows, including missed alarms.
 
