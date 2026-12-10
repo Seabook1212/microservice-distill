@@ -17,7 +17,7 @@ First export normalized node-only payloads from an existing Teacher cache. This 
 
 The export reads the existing cached features through `WindowDataset`, preserving the exact normalization and split. The resulting `.pt` dictionaries contain only `x`, `service_id`, `candidate`, `valid_node`, `y`, `target`, and `window_id`. The exported manifest omits edge evidence. A SHA-256 of the original manifest identifies the reused split. Subsequent Student-only training/evaluation loads these payloads, with no graph construction, edge tensor loading, or Teacher checkpoint loading. Export once and reuse the node cache across modes.
 
-The existing `configs/tt.json` and `configs/sn.json` retain their remote server paths. For fresh local preprocessing, use `teacher.cli preprocess --data-root '/path/to/TT Dataset'` (or the SN path), as documented in the README. Do not regenerate splits for each Student experiment. Both existing `run` and `eadro` caches are supported; their original split semantics and limitations are preserved. Full experiments should use the full cache associated with the trained Teacher rather than the historical smoke caches shown here.
+The existing `configs/tt.json` and `configs/sn.json` retain their remote server paths. For fresh local preprocessing, use `teacher.cli preprocess --data-root '/path/to/TT Dataset'` (or the SN path), as documented in the README. Do not regenerate splits for each Student experiment. The `run` and chronological `eadro` caches are supported. Rebuild historical randomized `eadro` graph and node caches before training on the chronological split. Full experiments should use the full cache associated with the trained Teacher rather than the historical smoke caches shown here.
 
 ## Training modes
 

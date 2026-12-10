@@ -144,6 +144,8 @@ def evaluate(args,device):
         peak_cuda_bytes=torch.cuda.max_memory_allocated() if device.type=='cuda' else None,
         checkpoint_epoch=state['epoch'], smoke_limit_per_group=ds.meta['smoke_limit_per_group'],
         protocol=ds.meta['config'].get('protocol', 'run'),
+        split_strategy=ds.meta['config'].get('split_strategy'),
+        log_features=ds.meta['config'].get('log_features', 'levels'),
         static_topology=static_topology, min_validation_f1=cfg.get('min_validation_f1'),
         selected_validation_f1=state.get('validation', {}).get('f1'),
         selected_validation_gated_mrr=state.get('validation', {}).get('gated_mrr'),
@@ -160,6 +162,7 @@ def evaluate(args,device):
 def main():
     p=argparse.ArgumentParser();p.add_argument('command',choices=['preprocess','train','evaluate']);p.add_argument('--config');p.add_argument('--data-root');p.add_argument('--cache',required=True);p.add_argument('--output',default='artifacts/model');p.add_argument('--checkpoint');p.add_argument('--limit-per-group',type=int,default=0);p.add_argument('--epochs',type=int);p.add_argument('--device',default='auto',choices=['auto','cpu','cuda']);p.add_argument('--split',default='test',choices=['train','val','test']);p.add_argument('--top-k',type=int,default=5)
     p.add_argument('--protocol', choices=['run', 'eadro'], help='Window and split protocol for preprocessing')
+    p.add_argument('--log-features', choices=['levels', 'drain_hawkes'], help='Log features for preprocessing')
     p.add_argument('--static-topology', action='store_true', help='Add static TT dependency edges during training')
     p.add_argument('--min-validation-f1', type=float, help='Prefer gated MRR among checkpoints meeting this F1 floor')
     p.add_argument('--batch-size', type=int, help='Override the training batch size')
@@ -172,6 +175,8 @@ def main():
     cfg=json.loads(Path(args.config).read_text()) if args.config else None
     if args.data_root:cfg['data_root']=args.data_root
     if args.command == 'preprocess':
+        if args.log_features:
+            cfg['log_features'] = args.log_features
         cfg = protocol_config(cfg, args.protocol or cfg.get('protocol', 'run'))
         preprocess(cfg,args.cache,args.limit_per_group)
         return

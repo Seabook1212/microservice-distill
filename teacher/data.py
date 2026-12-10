@@ -13,6 +13,7 @@ import ijson
 import numpy as np
 import torch
 from torch_geometric.data import Data
+from .log_features import LogFeatures, log_tokens
 from .topology import TTTopology
 
 METRICS = ['cpu_usage_system', 'cpu_usage_total', 'cpu_usage_user', 'memory_usage', 'memory_working_set', 'rx_bytes', 'tx_bytes']
@@ -20,27 +21,100 @@ FEATURES = METRICS + ['log_count', 'log_error', 'log_warn', 'log_info'] + ['in_c
 EDGE_FEATURES = ['log1p_count', 'log1p_mean_ms', 'log1p_p50_ms', 'log1p_p95_ms', 'error_rate', 'timeout_rate', 'error_observed', 'timeout_observed', 'direction']
 
 
+EADRO_SPLIT = 'chronological_60_40_v1'
+
+
 def protocol_config(cfg, protocol):
     result = dict(cfg, protocol=protocol)
     if protocol == 'eadro':
-        result.update(window_seconds=10, slice_seconds=1, stride_seconds=1)
+        result.update(window_seconds=10, slice_seconds=1, stride_seconds=1,
+                      split_strategy=EADRO_SPLIT)
+        result.setdefault('log_features', 'drain_hawkes')
     elif protocol != 'run':
         raise ValueError(f'Unknown protocol: {protocol}')
+    else:
+        result.pop('split_strategy', None)
     return result
 
 
-def random_window_splits(size, seed):
-    """Reserve 30% for test and 10% of the remaining pool for validation."""
-    order = np.random.default_rng(seed).permutation(size)
-    test_size = int(size * .3)
-    train_pool = size - test_size
-    val_size = max(1, int(train_pool * .1))
-    splits = ['train'] * size
-    for index in order[train_pool - val_size:train_pool]:
-        splits[index] = 'val'
-    for index in order[train_pool:]:
-        splits[index] = 'test'
-    return splits
+def check_cache_protocol(meta):
+    cfg = meta['config']
+    if cfg.get('protocol') == 'eadro' and cfg.get('split_strategy') != EADRO_SPLIT:
+        raise ValueError('Legacy randomized Eadro cache. Rebuild with --protocol eadro in a fresh directory.')
+
+
+def split_segments(runs, protocol):
+    """Split fault runs whole; split each known normal run into disjoint time blocks."""
+    fault_runs = sorted((r for r in runs if not r['normal']),
+                        key=lambda r: (r['meta']['start'], r['name']))
+    size = len(fault_runs)
+    if size < 3:
+        raise ValueError('Need >=3 independent fault runs')
+    if protocol == 'eadro':
+        # First ~60% of the fault runs form development. Its last portion is validation.
+        development = min(size - 1, max(2, round(size * .6)))
+        train_cut = min(development - 1, max(1, round(development * .8)))
+        fractions = (.48, .60)
+    else:
+        train_cut = max(1, int(size * .6))
+        development = max(train_cut + 1, int(size * .8))
+        fractions = (.60, .80)
+
+    assignments = {}
+    for i, run in enumerate(fault_runs):
+        split = 'train' if i < train_cut else 'val' if i < development else 'test'
+        assignments[run['name']] = split
+    segments = {}
+    for run in runs:
+        low, high = run['meta']['start'], run['meta']['end']
+        if run['normal']:
+            first, second = (low + (high - low) * fraction for fraction in fractions)
+            segments[run['name']] = [('train', low, first), ('val', first, second),
+                                     ('test', second, high)]
+        else:
+            segments[run['name']] = [(assignments[run['name']], low, high)]
+    return segments
+
+
+def plan_windows(runs, segments, services, cfg, limit):
+    windows, dropped = {}, Counter()
+    service_ids = {name: i for i, name in enumerate(services)}
+    adapter = TTAdapter if cfg['app'] == 'TT' else SNAdapter
+    for run in runs:
+        name = run['name']
+        faults = [dict(f, target=service_ids.get(adapter.fault_service(f['name']), -1))
+                  for f in run['meta']['faults']]
+        rows = windows[name] = []
+        for split, lo, hi in segments[name]:
+            count = 0
+            for end in np.arange(math.ceil(lo) + cfg['window_seconds'], hi, cfg['stride_seconds']):
+                start = float(end - cfg['window_seconds'])
+                y, target, events, status = label_window(
+                    start, end, faults, run['normal'], cfg.get('positive_overlap', 1.0))
+                if y is None:
+                    dropped[status] += 1
+                    continue
+                rows.append(dict(split=split, run=name, start=start, end=float(end), y=y,
+                                 target=target, status=status,
+                                 event_ids=[f'{name}:{i}' for i in events]))
+                count += 1
+                if limit and count == limit:
+                    break
+    return windows, dropped
+
+
+def train_intervals(rows):
+    """Union of training windows, so repeated timestamps are fit just once."""
+    merged = []
+    for row in rows:
+        if row['split'] != 'train':
+            continue
+        lo, hi = row['start'], row['end']
+        if merged and lo <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(hi, merged[-1][1]))
+        else:
+            merged.append((lo, hi))
+    return merged
 
 
 def dump(path, obj):
@@ -146,18 +220,9 @@ def label_window(start, end, faults, normal, overlap=1.0):
     return 1, f['target'], [i], 'mapped' if f['target'] >= 0 else 'unmapped'
 
 
-def read_run(run, services, cfg, adapter):
-    ids = {s: i for i, s in enumerate(services)}
+def read_logs(run, ids, cfg, adapter, with_tokens=False):
     path = Path(run['path'])
-    metrics, logs, calls = {}, defaultdict(list), []
-    audit = Counter()
-    for f in (path / 'metrics').glob('*.csv'):
-        rows = []
-        with f.open() as stream:
-            for r in csv.DictReader(stream):
-                rows.append([float(r['timestamp'])] + [float(r.get(k, 'nan') or 'nan') for k in METRICS])
-        values = np.asarray(rows)
-        metrics[ids[f.stem]] = values[np.argsort(values[:, 0], kind='stable')]
+    logs, audit = defaultdict(list), Counter()
     log_path = path / 'logs.json'
     if log_path.exists():
         with log_path.open('rb') as stream:
@@ -175,7 +240,57 @@ def read_run(run, services, cfg, adapter):
                         audit['unparsed_logs'] += 1
                         continue
                     level = re.search(r'\b(ERROR|WARN|WARNING|INFO|error|warning|info)\b', line)
-                    logs[ids[service]].append((ts, level[0].upper() if level else 'OTHER'))
+                    entry = (ts, level[0].upper() if level else 'OTHER')
+                    if with_tokens:
+                        entry += (log_tokens(line, cfg['app']),)
+                    logs[ids[service]].append(entry)
+    for entries in logs.values():
+        entries.sort(key=lambda entry: entry[0])
+    return logs, audit
+
+
+def interval_rows(rows, start, end):
+    return rows[bisect_right(rows, start, key=lambda row: row[0]):
+                bisect_right(rows, end, key=lambda row: row[0])]
+
+
+def fit_log_features(runs, windows, services, cfg, adapter):
+    ids = {name: i for i, name in enumerate(services)}
+    intervals = {name: train_intervals(rows) for name, rows in windows.items()}
+
+    def sequences():
+        for run in runs:
+            if not intervals[run['name']]:
+                continue
+            logs, _ = read_logs(run, ids, cfg, adapter, with_tokens=True)
+            for lo, hi in intervals[run['name']]:
+                for rows in logs.values():
+                    yield lo, hi, interval_rows(rows, lo, hi)
+
+    model = LogFeatures(cfg.get('log_max_templates', 16), cfg.get('log_hawkes_decay', 3.0))
+    model.fit(sequences)
+    return model
+
+
+def read_run(run, services, cfg, adapter, log_model=None):
+    ids = {s: i for i, s in enumerate(services)}
+    path = Path(run['path'])
+    metrics, calls = {}, []
+    audit = Counter()
+    for f in (path / 'metrics').glob('*.csv'):
+        rows = []
+        with f.open() as stream:
+            for r in csv.DictReader(stream):
+                rows.append([float(r['timestamp'])] + [float(r.get(k, 'nan') or 'nan') for k in METRICS])
+        values = np.asarray(rows)
+        metrics[ids[f.stem]] = values[np.argsort(values[:, 0], kind='stable')]
+    logs, log_audit = read_logs(run, ids, cfg, adapter, log_model is not None)
+    audit.update(log_audit)
+    if log_model is not None:
+        for node, rows in logs.items():
+            logs[node] = [(ts, level, log_model.category(tokens)) for ts, level, tokens in rows]
+        audit['log_unknown_templates'] = sum(row[2] == 0 for rows in logs.values() for row in rows)
+        audit['log_template_events'] = sum(map(len, logs.values()))
     span_path = path / 'spans.json'
     if span_path.exists():
         with span_path.open('rb') as stream:
@@ -186,8 +301,6 @@ def read_run(run, services, cfg, adapter):
                     continue
                 seen_traces.add(trace['traceID'])
                 calls.extend(calls_from_trace(trace, ids, cfg['trace_shift_seconds'], audit))
-    for entries in logs.values():
-        entries.sort(key=lambda entry: entry[0])
     calls.sort(key=lambda c: c[0])
     bounds = [run['meta']['start'], run['meta']['end']]
     audit = dict(audit)
@@ -206,9 +319,10 @@ def read_run(run, services, cfg, adapter):
     return metrics, logs, calls, audit
 
 
-def make_graph(start, end, metrics, logs, calls, n, cfg, *, node_only=False):
+def make_graph(start, end, metrics, logs, calls, n, cfg, *, node_only=False, log_model=None):
     step = cfg['slice_seconds']; t = int(round((end-start)/step))
-    values = np.zeros((n, t, len(FEATURES)), dtype=np.float32)
+    width = len(FEATURES) + (log_model.size if log_model is not None else 0)
+    values = np.zeros((n, t, width), dtype=np.float32)
     mask = np.zeros_like(values)
     boundaries = start + np.arange(t + 1) * step
     for node, rows in metrics.items():
@@ -222,19 +336,20 @@ def make_graph(start, end, metrics, logs, calls, n, cfg, *, node_only=False):
                 mask[node,j,:7] = count > 0
     # No collector heartbeat is exported: empty log/trace slices are unknown,
     # while zero errors in a slice with observed level/status is an observed zero.
-    def within_window(rows):
-        return rows[bisect_right(rows, start, key=lambda row: row[0]):
-                    bisect_right(rows, end, key=lambda row: row[0])]
-
     for node, rows in logs.items():
-        for ts, level in within_window(rows):
+        events = interval_rows(rows, start, end)
+        if log_model is not None and events:
+            intensities, observed = log_model.intensities(start, boundaries[1:], events)
+            values[node, :, len(FEATURES):] = np.where(observed[:, None], intensities, 0)
+            mask[node, :, len(FEATURES):] = observed[:, None]
+        for ts, level, *_ in events:
             j = min(t-1, math.ceil((ts-start)/step)-1)
             values[node,j,7] += 1
             mask[node,j,7] = 1
             if level != 'OTHER': mask[node,j,8:11] = 1
             if level in ('ERROR','WARN','WARNING','INFO'):
                 values[node,j,{'ERROR':8,'WARN':9,'WARNING':9,'INFO':10}[level]] += 1
-    selected = within_window(calls)
+    selected = interval_rows(calls, start, end)
     groups, nodes = defaultdict(list), defaultdict(list)
     for c in selected:
         ts,src,dst,lat,err,timeout,evidence = c
@@ -273,6 +388,7 @@ def make_graph(start, end, metrics, logs, calls, n, cfg, *, node_only=False):
 
 
 def preprocess(cfg, out, limit=0):
+    cfg = protocol_config(cfg, cfg.get('protocol', 'run'))
     out = Path(out); out.mkdir(parents=True,exist_ok=True)
     if (out/'manifest.json').exists():
         raise FileExistsError(f'{out}/manifest.json exists; use a fresh cache directory')
@@ -283,61 +399,63 @@ def preprocess(cfg, out, limit=0):
     runs = discover(cfg,out)
     services = sorted({f.stem for r in runs for f in (Path(r['path'])/'metrics').glob('*.csv')})
     adapter = TTAdapter if cfg['app']=='TT' else SNAdapter
-    fault_runs = [r for r in runs if not r['normal']]
-    dense = cfg.get('protocol', 'run') == 'eadro'
-    if not dense and len(fault_runs)<3: raise ValueError('Need >=3 independent fault runs')
-    # Chronological run split; never randomly split overlapping windows.
-    a = max(1,int(len(fault_runs)*.6)); b = max(a+1,int(len(fault_runs)*.8))
-    assignment = {r['name']: ('train' if i<a else 'val' if i<b else 'test') for i,r in enumerate(fault_runs)}
-    manifest, audits, dropped = [], {}, Counter()
+    mode = cfg.get('log_features', 'levels')
+    if mode not in ('levels', 'drain_hawkes'):
+        raise ValueError('log_features must be levels or drain_hawkes')
+    cfg['log_features'] = mode
+    segments = split_segments(runs, cfg['protocol'])
+    windows, dropped = plan_windows(runs, segments, services, cfg, limit)
+    if {row['split'] for rows in windows.values() for row in rows} != {'train', 'val', 'test'}:
+        raise ValueError('Empty split')
+    log_model = None
+    if mode == 'drain_hawkes':
+        print('Fitting Drain templates and Hawkes parameters on training intervals', flush=True)
+        log_model = fit_log_features(runs, windows, services, cfg, adapter)
+    features = FEATURES + (log_model.names if log_model is not None else [])
+    width = len(features)
+    manifest, audits = [], {}
+    total = np.zeros(width)
+    square, count = total.copy(), total.copy()
     for run in runs:
-        print('reading',run['name'],flush=True)
-        metrics, logs, calls, audit = read_run(run,services,cfg,adapter)
-        audits[run['name']] = audit
-        faults = [dict(f,target=services.index(adapter.fault_service(f['name'])) if adapter.fault_service(f['name']) in services else -1) for f in run['meta']['faults']]
-        low, high = run['meta']['start'], run['meta']['end']
-        # Normal runs have no fault events: disjoint time groups, with windows
-        # entirely inside their group (no shared telemetry across splits).
-        if dense:
-            segments = [(None, low, high)]
-        else:
-            segments = [('train',low,low+(high-low)*.6),('val',low+(high-low)*.6,low+(high-low)*.8),('test',low+(high-low)*.8,high)] if run['normal'] else [(assignment[run['name']],low,high)]
-        for split, lo, hi in segments:
-            count = 0
-            for end in np.arange(math.ceil(lo)+cfg['window_seconds'], hi, cfg['stride_seconds']):
-                start = float(end-cfg['window_seconds']); end=float(end)
-                y,target,events,status = label_window(start,end,faults,run['normal'],cfg.get('positive_overlap',1.0))
-                if y is None:
-                    dropped[status]+=1; continue
-                if limit and count>=limit: break
-                graph,evidence = make_graph(start,end,metrics,logs,calls,len(services),cfg)
-                graph.y=torch.tensor([y],dtype=torch.float32); graph.target=torch.tensor([target],dtype=torch.long)
-                graph.window_id=f'{run["name"]}:{end:.3f}'
-                filename=f'window_{len(manifest):06d}.pt';torch.save(graph,out/filename)
-                manifest.append(dict(file=filename,split=split,run=run['name'],start=start,end=end,y=y,target=target,status=status,event_ids=[f'{run["name"]}:{i}' for i in events],coverage=graph.x[...,len(FEATURES):].mean((0,1)).tolist(),edges=evidence))
-                count+=1
-    if dense:
-        for row, split in zip(manifest, random_window_splits(len(manifest), cfg.get('seed', 42)), strict=True):
-            row['split'] = split
-    if any(not any(m['split']==s for m in manifest) for s in ['train','val','test']): raise ValueError('Empty split')
-    total=np.zeros(len(FEATURES)); square=total.copy(); count=total.copy()
-    for m in manifest:
-        if m['split']!='train':continue
-        x=torch.load(out/m['file'],weights_only=False).x.numpy();v=x[...,:len(FEATURES)];mask=x[...,len(FEATURES):]
-        total+=(v*mask).sum((0,1));square+=(v*v*mask).sum((0,1));count+=mask.sum((0,1))
+        name = run['name']
+        print('reading', name, flush=True)
+        metrics, logs, calls, audits[name] = read_run(run, services, cfg, adapter, log_model)
+        for row in windows[name]:
+            start, end = row['start'], row['end']
+            graph, evidence = make_graph(start, end, metrics, logs, calls, len(services), cfg,
+                                         log_model=log_model)
+            graph.y = torch.tensor([row['y']], dtype=torch.float32)
+            graph.target = torch.tensor([row['target']], dtype=torch.long)
+            graph.window_id = f'{name}:{end:.3f}'
+            filename = f'window_{len(manifest):06d}.pt'
+            torch.save(graph, out / filename)
+            x = graph.x.numpy()
+            values, mask = x[..., :width], x[..., width:]
+            manifest.append(dict(row, file=filename, coverage=mask.mean((0, 1)).tolist(), edges=evidence))
+            if row['split'] == 'train':
+                total += (values * mask).sum((0, 1), dtype=np.float64)
+                square += (values * values * mask).sum((0, 1), dtype=np.float64)
+                count += mask.sum((0, 1), dtype=np.float64)
     mean=total/np.maximum(count,1); std=np.sqrt(np.maximum(square/np.maximum(count,1)-mean**2,1e-6))
     summary={}
     for s in ['train','val','test']:
         ms=[m for m in manifest if m['split']==s]
         summary[s]=dict(windows=len(ms),positive=sum(m['y'] for m in ms),negative=sum(1-m['y'] for m in ms),events=len({e for m in ms for e in m['event_ids']}),localization=sum(m['target']>=0 for m in ms),root_causes=dict(Counter(services[m['target']] for m in ms if m['target']>=0)),statuses=dict(Counter(m['status'] for m in ms)),coverage=np.mean([m['coverage'] for m in ms],axis=0).tolist())
-    dump(out/'manifest.json',manifest);dump(out/'metadata.json',dict(config=cfg,services=services,features=FEATURES,edge_features=EDGE_FEATURES,mean=mean.tolist(),std=std.tolist(),smoke_limit_per_group=limit))
-    dump(out/'audit.json',dict(runs=audits,dropped=dict(dropped),summary=summary))
+    meta = dict(config=cfg, services=services, features=features, edge_features=EDGE_FEATURES,
+                mean=mean.tolist(), std=std.tolist(), smoke_limit_per_group=limit)
+    if log_model is not None:
+        meta['log_model'] = log_model.metadata()
+    dump(out/'manifest.json', manifest)
+    dump(out/'metadata.json', meta)
+    dump(out/'audit.json',dict(runs=audits, segments=segments, dropped=dict(dropped), summary=summary))
     print(json.dumps(summary,ensure_ascii=False))
 
 
 class WindowDataset(torch.utils.data.Dataset):
     def __init__(self, root, split, static_topology=False):
         self.root=Path(root);self.meta=json.loads((self.root/'metadata.json').read_text());self.rows=[m for m in json.loads((self.root/'manifest.json').read_text()) if m['split']==split]
+        check_cache_protocol(self.meta)
+        self.width = len(self.meta['features'])
         self.mean = torch.tensor(self.meta['mean'])
         self.std = torch.tensor(self.meta['std'])
         self.topology = None
@@ -348,6 +466,6 @@ class WindowDataset(torch.utils.data.Dataset):
     def __len__(self): return len(self.rows)
     def __getitem__(self,i):
         d=torch.load(self.root/self.rows[i]['file'],weights_only=False)
-        f=len(FEATURES); mask=d.x[...,f:];d.x[...,:f]=((d.x[...,:f]-self.mean)/self.std).float()*mask
+        f=self.width; mask=d.x[...,f:];d.x[...,:f]=((d.x[...,:f]-self.mean)/self.std).float()*mask
         if not torch.isfinite(d.x).all():raise ValueError('Nonfinite input')
         return self.topology(d) if self.topology is not None else d

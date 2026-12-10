@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import torch
 from torch_geometric.data import Data
-from teacher.data import WindowDataset, dump
+from teacher.data import WindowDataset, check_cache_protocol, dump
 
 
 def manifest_hash(root):
@@ -36,6 +36,7 @@ class NodeDataset(torch.utils.data.Dataset):
         if self.export_meta['format'] != 'normalized_nodes_v1':
             raise ValueError('Expected an exported node cache')
         self.meta = self.export_meta['source_metadata']
+        check_cache_protocol(self.meta)
         self.rows = [r for r in json.loads((self.root / 'manifest.json').read_text()) if r['split'] == split]
 
     def __len__(self):

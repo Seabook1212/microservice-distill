@@ -2,7 +2,7 @@ from collections import Counter
 import numpy as np
 import torch
 from torch_geometric.data import Batch
-from teacher.data import make_graph, label_window, calls_from_trace, protocol_config, random_window_splits, TTAdapter, SNAdapter
+from teacher.data import make_graph, label_window, calls_from_trace, protocol_config, split_segments, TTAdapter, SNAdapter
 from teacher.model import Teacher, loss_fn
 
 CFG=dict(slice_seconds=5,bidirectional=True)
@@ -27,15 +27,18 @@ def test_alignment_and_boundaries():
     assert d.x[1,0,13]==0 and d.x[1,0,30]==1 # observed zero error
 
 
-def test_eadro_windows_and_seeded_split():
+def test_eadro_windows_and_chronological_split():
     original = dict(window_seconds=60, slice_seconds=5, stride_seconds=30)
     dense = protocol_config(original, 'eadro')
     assert (dense['window_seconds'], dense['slice_seconds'], dense['stride_seconds']) == (10, 1, 1)
     assert original['window_seconds'] == 60
-    splits = random_window_splits(100, 42)
-    assert Counter(splits) == {'train': 63, 'val': 7, 'test': 30}
-    assert splits == random_window_splits(100, 42)
-    assert splits != random_window_splits(100, 43)
+    assert dense['log_features'] == 'drain_hawkes'
+    runs = [dict(name=str(i), normal=False, meta=dict(start=i*100, end=i*100+100))
+            for i in reversed(range(10))]
+    runs.append(dict(name='normal', normal=True, meta=dict(start=0, end=100)))
+    segments = split_segments(runs, 'eadro')
+    assert [segments[str(i)][0][0] for i in range(10)] == ['train']*5 + ['val'] + ['test']*4
+    assert segments['normal'] == [('train', 0, 48), ('val', 48, 60), ('test', 60, 100)]
 
 
 def test_trace_direction_completion_and_dedup():
