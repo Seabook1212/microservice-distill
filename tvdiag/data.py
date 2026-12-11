@@ -145,7 +145,8 @@ class IncidentCache:
             'matched_teacher_manifest': self.meta.get('source_window_manifest'),
             'sample_unit': self.meta.get('sample_unit', 'window'),
             'missing_instance_graphs': self.meta.get('missing_instance_graphs', {}),
-            'split_strategy': self.meta['config'].get('split_strategy', self.meta['config'].get('protocol', 'run')),
+            'split_strategy': self.meta.get('split_strategy', self.meta['config'].get(
+                'split_strategy', self.meta['config'].get('protocol', 'run'))),
             'smoke_limit_per_group': self.meta.get('smoke_limit_per_group', 0),
             'event_overlap': {f'{left}_{right}': len(events[left] & events[right])
                               for left, right in [('train', 'val'), ('train', 'test'), ('val', 'test')]},

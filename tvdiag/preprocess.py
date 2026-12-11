@@ -31,7 +31,11 @@ def incident_plan(runs, cfg, window_cache):
         fields = ('file', 'run', 'start', 'end', 'split', 'y', 'event_ids')
         windows = [{key: row[key] for key in fields} for row in manifest
                    if row['y'] == 1 and len(row['event_ids']) == 1]
-        return windows, window_identity(manifest), meta['config'].get('positive_overlap', 1.0)
+        provenance = dict(
+            split_strategy=meta['config'].get('split_strategy', meta['config'].get('protocol', 'run')),
+            smoke_limit_per_group=meta.get('smoke_limit_per_group', 0),
+        )
+        return windows, window_identity(manifest), meta['config'].get('positive_overlap', 1.0), provenance
 
     segments = split_segments(runs, cfg.get('protocol', 'run'), cfg.get('development_fold'))
     rows = []
@@ -50,7 +54,7 @@ def incident_plan(runs, cfg, window_cache):
                 continue
             rows.append(dict(file=f'window_{len(rows):06d}.pt', run=name, start=lo, end=hi,
                              split=split, y=1, event_ids=[f'{name}:{i}']))
-    return rows, None, 1.0
+    return rows, None, 1.0, {}
 
 
 def fit_fasttext(fasttext, modality, documents, working, dim, epochs, augment_min, seed):
@@ -127,7 +131,7 @@ def preprocess(args):
     if (output / 'manifest.json').exists() or (output / 'metadata.json').exists():
         raise FileExistsError(f'Cache already exists: {output}')
     all_runs = discover(cfg, output)
-    rows, source_windows, positive_overlap = incident_plan(all_runs, cfg, args.window_cache)
+    rows, source_windows, positive_overlap, provenance = incident_plan(all_runs, cfg, args.window_cache)
     files = {row['file'] for row in rows}
     if len(files) != len(rows) or any(Path(file).name != file for file in files):
         raise ValueError('Expected unique window file names without directory components')
@@ -235,7 +239,7 @@ def preprocess(args):
                 instance_services=[instances[node][0] for node in catalog],
                 embedding_dim=dim, source_window_manifest=source_windows,
                 missing_instance_graphs=dict(skipped),
-                sample_unit='matched_windows' if args.window_cache else 'fault_event',
+                sample_unit='matched_windows' if args.window_cache else 'fault_event', **provenance,
                 alert_settings=dict(fasttext_epochs=epochs, fasttext_augment_min=augment_min,
                                     trace_contamination=contamination, trace_min_samples=min_trace_samples, seed=seed))
     dump(output / 'metadata.json', meta)
