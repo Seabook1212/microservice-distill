@@ -19,6 +19,13 @@ fi
 if [[ -n "${DEV_VAL_FOLD:-}" ]]; then
   log_args+=(--development-fold "$DEV_VAL_FOLD")
 fi
+if [[ -n "${EADRO_WINDOW_CACHE:-}" ]]; then
+  if [[ -n "${CACHE_DIR:-}" || -n "${DEV_VAL_FOLD:-}" ]]; then
+    printf 'Use EADRO_WINDOW_CACHE with fresh preprocessing and no development fold\n' >&2
+    exit 2
+  fi
+  log_args+=(--eadro-window-cache "$EADRO_WINDOW_CACHE")
+fi
 mkdir -p artifacts
 work_dir="$(mktemp -d artifacts/"$app"-full.XXXXXX)"
 cache="${CACHE_DIR:-$work_dir/cache}"

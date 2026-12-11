@@ -1,6 +1,5 @@
 """Build Eadro's modality inputs from the project's raw telemetry and window protocol."""
 
-import hashlib
 import json
 import math
 from bisect import bisect_left
@@ -13,7 +12,7 @@ from torch.utils.data import Dataset
 
 from teacher.data import (METRICS, SNAdapter, TTAdapter, check_cache_protocol, discover,
                           dump, interval_rows, plan_windows, protocol_config, read_logs,
-                          read_run, split_segments, train_intervals)
+                          read_run, split_segments, train_intervals, window_identity)
 from teacher.log_features import Drain
 
 from .hawkes import backend_for
@@ -21,12 +20,6 @@ from .topology import static_edges
 
 
 SPLIT_POLICIES = ('upstream-random', 'chronological')
-
-
-def window_identity(rows):
-    fields = ('run', 'start', 'end', 'split', 'y', 'target', 'event_ids')
-    return hashlib.sha256(json.dumps([[r[k] for k in fields] for r in rows],
-                                     separators=(',', ':')).encode()).hexdigest()
 
 
 def upstream_split(windows, seed, test_ratio):

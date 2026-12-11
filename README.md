@@ -105,6 +105,8 @@ Set `MAX_VALIDATION_FPR=0.01` in `scripts/train_tt.sh` to recalibrate the select
 
 For Eadro comparisons, `DEV_VAL_FOLD` selects the one-based chronological fault run to hold out from development. TT has five development fault runs. Each fold refits preprocessing and trains on the other four. The held-out test runs and the normal-data time blocks are fixed across folds. Recalibrate each fold's selected checkpoint separately, since thresholds depend on the model. The original TT runs already used the fifth development fault run for validation.
 
+To compare against a completed Eadro `upstream-random` experiment, set `PROTOCOL=eadro EADRO_WINDOW_CACHE=<eadro-cache>` with a fresh Teacher cache. The Teacher rebuilds its own features on exactly those windows and records the source manifest digest. Validation reports overlap inherited from the source protocol. The default Eadro chronological split retains its isolation checks.
+
 ### Drain and Hawkes log features
 
 The fixed-depth Drain parser masks common variables and groups messages by token length, prefix and similarity. Fit the vocabulary on the union of retained training intervals. A raw log event in multiple sliding windows counts once in the fit. Keep up to `log_max_templates` frequent templates (default 16) plus a channel for unknown and low-frequency templates. Matching uses the frozen parser for validation and test. Cache metadata contains hashed template tokens and the fitted parameters.

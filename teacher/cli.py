@@ -186,6 +186,8 @@ def evaluate(args,device):
         checkpoint_epoch=state['epoch'], smoke_limit_per_group=ds.meta['smoke_limit_per_group'],
         protocol=ds.meta['config'].get('protocol', 'run'),
         split_strategy=ds.meta['config'].get('split_strategy'),
+        source_windows=ds.meta.get('source_windows'),
+        split_audit=ds.meta.get('split_audit'),
         log_features=ds.meta['config'].get('log_features', 'levels'),
         static_topology=static_topology, min_validation_f1=cfg.get('min_validation_f1'),
         selected_validation_f1=state.get('validation', {}).get('f1'),
@@ -209,6 +211,7 @@ def main():
     p=argparse.ArgumentParser();p.add_argument('command',choices=['preprocess','train','evaluate','calibrate']);p.add_argument('--config');p.add_argument('--data-root');p.add_argument('--cache',required=True);p.add_argument('--output',default='artifacts/model');p.add_argument('--checkpoint');p.add_argument('--limit-per-group',type=int,default=0);p.add_argument('--epochs',type=int);p.add_argument('--device',default='auto',choices=['auto','cpu','cuda']);p.add_argument('--split',default='test',choices=['train','val','test']);p.add_argument('--top-k',type=int,default=5)
     p.add_argument('--protocol', choices=['run', 'eadro'], help='Window and split protocol for preprocessing')
     p.add_argument('--log-features', choices=['levels', 'drain_hawkes'], help='Log features for preprocessing')
+    p.add_argument('--eadro-window-cache', help='Reuse the exact windows and split from an upstream-random Eadro cache')
     p.add_argument('--development-fold', type=int, help='Hold out the numbered development fault run for validation')
     p.add_argument('--max-validation-fpr', type=float, help='Maximum validation normal-window false-positive rate')
     p.add_argument('--static-topology', action='store_true', help='Add static TT dependency edges during training')
@@ -233,7 +236,7 @@ def main():
         if args.log_features:
             cfg['log_features'] = args.log_features
         cfg = protocol_config(cfg, args.protocol or cfg.get('protocol', 'run'))
-        preprocess(cfg,args.cache,args.limit_per_group)
+        preprocess(cfg,args.cache,args.limit_per_group,args.eadro_window_cache)
         return
     try:
         device = device_for(args.device)

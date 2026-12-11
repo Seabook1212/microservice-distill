@@ -1,5 +1,6 @@
 """Read Eadro exports one run at a time; cache one graph per window."""
 import csv
+import hashlib
 import json
 import math
 import re
@@ -22,6 +23,13 @@ EDGE_FEATURES = ['log1p_count', 'log1p_mean_ms', 'log1p_p50_ms', 'log1p_p95_ms',
 
 
 EADRO_SPLIT = 'chronological_60_40_v1'
+MATCHED_EADRO_SPLIT = 'upstream_random_v1'
+
+
+def window_identity(rows):
+    fields = ('run', 'start', 'end', 'split', 'y', 'target', 'event_ids')
+    return hashlib.sha256(json.dumps([[r[k] for k in fields] for r in rows],
+                                     separators=(',', ':')).encode()).hexdigest()
 
 
 def protocol_config(cfg, protocol):
@@ -39,6 +47,8 @@ def protocol_config(cfg, protocol):
 
 def check_cache_protocol(meta):
     cfg = meta['config']
+    if cfg.get('protocol') == 'eadro' and cfg.get('split_strategy') == MATCHED_EADRO_SPLIT and meta.get('source_windows'):
+        return
     if cfg.get('protocol') == 'eadro' and cfg.get('split_strategy') != EADRO_SPLIT:
         raise ValueError('Legacy randomized Eadro cache. Rebuild with --protocol eadro in a fresh directory.')
 
@@ -392,8 +402,38 @@ def make_graph(start, end, metrics, logs, calls, n, cfg, *, node_only=False, log
     return data, evidence
 
 
-def preprocess(cfg, out, limit=0):
+def matched_windows(runs, services, cfg, source_meta, source_rows):
+    if source_meta['services'] != services or window_identity(source_rows) != source_meta['source_windows']:
+        raise ValueError('Eadro service catalog or source manifest does not match')
+    segments = {r['name']: [(None, r['meta']['start'], r['meta']['end'])] for r in runs}
+    planned, dropped = plan_windows(runs, segments, services, cfg, source_meta['smoke_limit_per_group'])
+    selection = {(r['run'], r['end']): r['split'] for r in source_rows}
+    windows = {
+        name: [dict(r, split=selection[name, r['end']]) for r in rows if (name, r['end']) in selection]
+        for name, rows in planned.items()
+    }
+    if window_identity(r for rows in windows.values() for r in rows) != source_meta['source_windows']:
+        raise ValueError('Raw data does not reproduce the Eadro windows, order or labels')
+    return windows, segments, dropped
+
+
+def preprocess(cfg, out, limit=0, eadro_window_cache=None):
     cfg = protocol_config(cfg, cfg.get('protocol', 'run'))
+    source_meta = None
+    if eadro_window_cache is not None:
+        source = Path(eadro_window_cache)
+        source_meta = json.loads((source / 'metadata.json').read_text())
+        if (cfg['protocol'] != 'eadro' or source_meta.get('format') != 'eadro_v1'
+                or source_meta.get('split_policy') != 'upstream-random' or source_meta.get('app') != cfg['app']):
+            raise ValueError('Expected an upstream-random Eadro cache for the same app and --protocol eadro')
+        for key in ('window_seconds', 'slice_seconds', 'stride_seconds', 'positive_overlap'):
+            if cfg[key] != source_meta['config'][key]:
+                raise ValueError(f'Eadro window config mismatch: {key}')
+        if limit:
+            raise ValueError('Matched caches inherit the source window limit')
+        limit = source_meta['smoke_limit_per_group']
+        cfg['split_strategy'] = MATCHED_EADRO_SPLIT
+        source_rows = json.loads((source / 'manifest.json').read_text())
     out = Path(out); out.mkdir(parents=True,exist_ok=True)
     if (out/'manifest.json').exists():
         raise FileExistsError(f'{out}/manifest.json exists; use a fresh cache directory')
@@ -408,8 +448,11 @@ def preprocess(cfg, out, limit=0):
     if mode not in ('levels', 'drain_hawkes'):
         raise ValueError('log_features must be levels or drain_hawkes')
     cfg['log_features'] = mode
-    segments = split_segments(runs, cfg['protocol'], cfg.get('development_fold'))
-    windows, dropped = plan_windows(runs, segments, services, cfg, limit)
+    if source_meta is not None:
+        windows, segments, dropped = matched_windows(runs, services, cfg, source_meta, source_rows)
+    else:
+        segments = split_segments(runs, cfg['protocol'], cfg.get('development_fold'))
+        windows, dropped = plan_windows(runs, segments, services, cfg, limit)
     if {row['split'] for rows in windows.values() for row in rows} != {'train', 'val', 'test'}:
         raise ValueError('Empty split')
     log_model = None
@@ -450,6 +493,9 @@ def preprocess(cfg, out, limit=0):
                 mean=mean.tolist(), std=std.tolist(), smoke_limit_per_group=limit)
     if log_model is not None:
         meta['log_model'] = log_model.metadata()
+    if source_meta is not None:
+        meta['source_windows'] = source_meta['source_windows']
+        meta['split_audit'] = source_meta['split_audit']
     dump(out/'manifest.json', manifest)
     dump(out/'metadata.json', meta)
     dump(out/'audit.json',dict(runs=audits, segments=segments, dropped=dict(dropped), summary=summary))
