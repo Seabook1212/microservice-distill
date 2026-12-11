@@ -126,3 +126,7 @@ See [Student usage and architecture](docs/STUDENT.md) for node export, four mode
 ## Teacher encoder comparisons
 
 The same training and evaluation commands support GRU, MambaSL and a temporal Transformer, plus GATv2, GDT-style attention, Dune and edge-aware DSNN. See [Teacher encoder comparisons](docs/teacher-encoders.md) for the six experiment commands, source references, model options and timing definitions.
+
+## Eadro baseline
+
+See the [independent Eadro reproduction](eadro/README.md) for preprocessing, training and evaluation commands. The baseline can match an existing Teacher window manifest while rebuilding Eadro's own modality inputs and fixed service graph.
