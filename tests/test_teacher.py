@@ -39,6 +39,23 @@ def test_eadro_windows_and_chronological_split():
     segments = split_segments(runs, 'eadro')
     assert [segments[str(i)][0][0] for i in range(10)] == ['train']*5 + ['val'] + ['test']*4
     assert segments['normal'] == [('train', 0, 48), ('val', 48, 60), ('test', 60, 100)]
+    for fold in range(1, 7):
+        rotated = split_segments(runs, 'eadro', fold)
+        assert [rotated[str(i)][0][0] for i in range(6)] == [
+            'val' if i == fold - 1 else 'train' for i in range(6)
+        ]
+        assert all(rotated[str(i)] == segments[str(i)] for i in range(6, 10))
+        assert rotated['normal'] == segments['normal']
+
+
+def test_fpr_budget_respects_score_ties():
+    from teacher.cli import threshold_at_fpr
+
+    rows = [dict(y=0, probability=p) for p in (.9, .9, .7, .5)]
+    rows.append(dict(y=1, probability=.95))
+    for budget, expected_fp in ((0, 0), (.25, 0), (.5, 2), (1, 4)):
+        threshold = threshold_at_fpr(rows, budget)
+        assert sum(r['y'] == 0 and r['probability'] >= threshold for r in rows) == expected_fp
 
 
 def test_trace_direction_completion_and_dedup():

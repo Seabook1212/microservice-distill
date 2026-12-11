@@ -43,7 +43,7 @@ def check_cache_protocol(meta):
         raise ValueError('Legacy randomized Eadro cache. Rebuild with --protocol eadro in a fresh directory.')
 
 
-def split_segments(runs, protocol):
+def split_segments(runs, protocol, development_fold=None):
     """Split fault runs whole; split each known normal run into disjoint time blocks."""
     fault_runs = sorted((r for r in runs if not r['normal']),
                         key=lambda r: (r['meta']['start'], r['name']))
@@ -60,9 +60,14 @@ def split_segments(runs, protocol):
         development = max(train_cut + 1, int(size * .8))
         fractions = (.60, .80)
 
+    if development_fold is not None:
+        if protocol != 'eadro' or not 1 <= development_fold <= development:
+            raise ValueError('Development fold must select a development fault run in the Eadro protocol')
     assignments = {}
     for i, run in enumerate(fault_runs):
         split = 'train' if i < train_cut else 'val' if i < development else 'test'
+        if development_fold is not None and i < development:
+            split = 'val' if i == development_fold - 1 else 'train'
         assignments[run['name']] = split
     segments = {}
     for run in runs:
@@ -403,7 +408,7 @@ def preprocess(cfg, out, limit=0):
     if mode not in ('levels', 'drain_hawkes'):
         raise ValueError('log_features must be levels or drain_hawkes')
     cfg['log_features'] = mode
-    segments = split_segments(runs, cfg['protocol'])
+    segments = split_segments(runs, cfg['protocol'], cfg.get('development_fold'))
     windows, dropped = plan_windows(runs, segments, services, cfg, limit)
     if {row['split'] for rows in windows.values() for row in rows} != {'train', 'val', 'test'}:
         raise ValueError('Empty split')

@@ -16,6 +16,9 @@ log_args=()
 if [[ -n "${LOG_FEATURES:-}" ]]; then
   log_args+=(--log-features "$LOG_FEATURES")
 fi
+if [[ -n "${DEV_VAL_FOLD:-}" ]]; then
+  log_args+=(--development-fold "$DEV_VAL_FOLD")
+fi
 mkdir -p artifacts
 work_dir="$(mktemp -d artifacts/"$app"-full.XXXXXX)"
 cache="${CACHE_DIR:-$work_dir/cache}"
@@ -23,7 +26,7 @@ model="$work_dir/model"
 printf '%s full-window outputs in %s\n' "$app" "$work_dir"
 
 if [[ -n "${CACHE_DIR:-}" ]]; then
-  "$python_bin" - "$cache" "$config" "$protocol" "${LOG_FEATURES:-}" <<'PY'
+  "$python_bin" - "$cache" "$config" "$protocol" "${LOG_FEATURES:-}" "${DEV_VAL_FOLD:-}" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -41,6 +44,8 @@ for key in ('app', 'data_root', 'window_seconds', 'slice_seconds', 'stride_secon
 expected_logs = sys.argv[4] or config.get('log_features', 'levels')
 if metadata['config'].get('log_features', 'levels') != expected_logs:
     sys.exit('Cache log feature mode mismatch')
+if sys.argv[5] and metadata['config'].get('development_fold') != int(sys.argv[5]):
+    sys.exit('Cache development fold mismatch')
 if metadata['smoke_limit_per_group'] != 0:
     sys.exit('Full-window training requires a cache built without --limit-per-group')
 PY
@@ -66,5 +71,11 @@ if [[ -n "${BATCH_SIZE:-}" ]]; then
 fi
 time "$python_bin" -m teacher.cli train --config "$config" --cache "$cache" \
   --output "$model" --device "$device" ${train_args[@]+"${train_args[@]}"}
-time "$python_bin" -m teacher.cli evaluate --cache "$cache" --checkpoint "$model/best.pt" \
+checkpoint="$model/best.pt"
+if [[ -n "${MAX_VALIDATION_FPR:-}" ]]; then
+  time "$python_bin" -m teacher.cli calibrate --cache "$cache" --checkpoint "$checkpoint" \
+    --output "$work_dir/calibrated" --device "$device" --max-validation-fpr "$MAX_VALIDATION_FPR"
+  checkpoint="$work_dir/calibrated/best.pt"
+fi
+time "$python_bin" -m teacher.cli evaluate --cache "$cache" --checkpoint "$checkpoint" \
   --output "$work_dir/results" --device "$device"

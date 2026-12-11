@@ -53,6 +53,47 @@ def threshold_from(rows):
     return float(thresholds[int(np.argmax(score))])
 
 
+def threshold_at_fpr(rows, max_fpr):
+    """Choose the lowest threshold respecting the negative-window budget, including ties."""
+    negatives = sorted((r['probability'] for r in rows if r['y'] == 0), reverse=True)
+    if not negatives or len(negatives) == len(rows):
+        raise ValueError('Calibration requires both classes in validation')
+    budget = int(max_fpr * len(negatives))
+    # All ties at the first disallowed score must be rejected under the >= alert rule.
+    return float(np.nextafter(negatives[budget], np.inf)) if budget < len(negatives) else 0.0
+
+
+def calibrate(args, device):
+    state = torch.load(args.checkpoint, map_location=device, weights_only=False)
+    cfg = state.get('config', {})
+    torch.set_num_threads(cfg.get('threads', 2))
+    ds = WindowDataset(args.cache, 'val', cfg.get('static_topology', False))
+    if ds.meta != state['metadata']:
+        raise ValueError('Checkpoint/cache metadata mismatch')
+    out = Path(args.output)
+    out.mkdir(parents=True, exist_ok=True)
+    checkpoint = out / 'best.pt'
+    if checkpoint.exists():
+        raise FileExistsError(checkpoint)
+    model = Teacher(**state['model_config']).to(device)
+    model.load_state_dict(state['model'])
+    rows, _ = predict(model, DataLoader(ds, batch_size=cfg.get('batch_size', 16)), device)
+    threshold = threshold_at_fpr(rows, args.max_validation_fpr)
+    negatives = [r for r in rows if r['y'] == 0]
+    false_positives = sum(r['probability'] >= threshold for r in negatives)
+    report = dict(split='val', source_checkpoint=str(Path(args.checkpoint).resolve()),
+                  original_threshold=state['threshold'], threshold=threshold,
+                  max_validation_fpr=args.max_validation_fpr,
+                  negatives=len(negatives), false_positives=false_positives,
+                  validation_fpr=false_positives / len(negatives),
+                  validation_fault_runs=sorted({r['run'] for r in ds.rows if r['y'] == 1}),
+                  validation=metrics(rows, threshold))
+    state.update(threshold=threshold, calibration=report)
+    torch.save(state, checkpoint)
+    dump(out / 'calibration.json', report)
+    print(json.dumps(report, indent=2))
+
+
 def metrics(rows,threshold):
     from sklearn.metrics import average_precision_score, precision_recall_fscore_support
     y=[r['y'] for r in rows];p=[r['probability'] for r in rows]
@@ -150,7 +191,12 @@ def evaluate(args,device):
         selected_validation_f1=state.get('validation', {}).get('f1'),
         selected_validation_gated_mrr=state.get('validation', {}).get('gated_mrr'),
         context_localization=state['model_config'].get('context_localization', False),
+        development_fold=ds.meta['config'].get('development_fold'),
+        max_validation_fpr=state.get('calibration', {}).get('max_validation_fpr'),
     )
+    negatives = [r for r in rows if r['y'] == 0]
+    report['false_positives'] = sum(r['probability'] >= state['threshold'] for r in negatives)
+    report['false_positive_rate'] = report['false_positives'] / len(negatives) if negatives else None
     for row in rows:
         row['ranking']=[ds.meta['services'][i] for i in row['ranking']]
         row['alert']=row['probability']>=state['threshold'];row['top_k']=row['ranking'][:args.top_k] if row['alert'] else []
@@ -160,9 +206,11 @@ def evaluate(args,device):
 
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('command',choices=['preprocess','train','evaluate']);p.add_argument('--config');p.add_argument('--data-root');p.add_argument('--cache',required=True);p.add_argument('--output',default='artifacts/model');p.add_argument('--checkpoint');p.add_argument('--limit-per-group',type=int,default=0);p.add_argument('--epochs',type=int);p.add_argument('--device',default='auto',choices=['auto','cpu','cuda']);p.add_argument('--split',default='test',choices=['train','val','test']);p.add_argument('--top-k',type=int,default=5)
+    p=argparse.ArgumentParser();p.add_argument('command',choices=['preprocess','train','evaluate','calibrate']);p.add_argument('--config');p.add_argument('--data-root');p.add_argument('--cache',required=True);p.add_argument('--output',default='artifacts/model');p.add_argument('--checkpoint');p.add_argument('--limit-per-group',type=int,default=0);p.add_argument('--epochs',type=int);p.add_argument('--device',default='auto',choices=['auto','cpu','cuda']);p.add_argument('--split',default='test',choices=['train','val','test']);p.add_argument('--top-k',type=int,default=5)
     p.add_argument('--protocol', choices=['run', 'eadro'], help='Window and split protocol for preprocessing')
     p.add_argument('--log-features', choices=['levels', 'drain_hawkes'], help='Log features for preprocessing')
+    p.add_argument('--development-fold', type=int, help='Hold out the numbered development fault run for validation')
+    p.add_argument('--max-validation-fpr', type=float, help='Maximum validation normal-window false-positive rate')
     p.add_argument('--static-topology', action='store_true', help='Add static TT dependency edges during training')
     p.add_argument('--min-validation-f1', type=float, help='Prefer gated MRR among checkpoints meeting this F1 floor')
     p.add_argument('--batch-size', type=int, help='Override the training batch size')
@@ -172,9 +220,16 @@ def main():
     args=p.parse_args()
     if args.epochs is not None and args.epochs < 1:
         p.error('--epochs must be positive')
+    if args.command == 'calibrate':
+        if not args.checkpoint or args.split != 'test':
+            p.error('calibrate requires --checkpoint and always uses validation; omit --split')
+        if args.max_validation_fpr is None or not 0 <= args.max_validation_fpr <= 1:
+            p.error('calibrate requires --max-validation-fpr between 0 and 1')
     cfg=json.loads(Path(args.config).read_text()) if args.config else None
     if args.data_root:cfg['data_root']=args.data_root
     if args.command == 'preprocess':
+        if args.development_fold is not None:
+            cfg['development_fold'] = args.development_fold
         if args.log_features:
             cfg['log_features'] = args.log_features
         cfg = protocol_config(cfg, args.protocol or cfg.get('protocol', 'run'))
@@ -203,6 +258,8 @@ def main():
                 p.error('--batch-size must be positive')
             cfg['batch_size'] = args.batch_size
         train(args,cfg,device)
+    elif args.command == 'calibrate':
+        calibrate(args,device)
     else:
         evaluate(args,device)
 

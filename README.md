@@ -99,6 +99,12 @@ PROTOCOL=eadro CONTEXT_LOCALIZATION=1 bash scripts/train_sn.sh
 
 For local paths, pass `--data-root` to `teacher.cli preprocess` and use the train/evaluate commands above with the new cache path. For a short Drain/Hawkes run, `--limit-per-group 150` covered usable training logs in the local exports. A smaller prefix may contain no logs.
 
+### Validation false-positive budget
+
+Set `MAX_VALIDATION_FPR=0.01` in `scripts/train_tt.sh` to recalibrate the selected checkpoint on validation windows before testing. The budget applies to normal windows in validation. Tied scores at the cutoff are rejected if accepting them would exceed the budget. The calibrated threshold is saved in a separate checkpoint and tested as-is. To recalibrate existing runs without training, pass their directories to `scripts/calibrate_teacher.sh` with the same environment variable.
+
+For Eadro comparisons, `DEV_VAL_FOLD` selects the one-based chronological fault run to hold out from development. TT has five development fault runs. Each fold refits preprocessing and trains on the other four. The held-out test runs and the normal-data time blocks are fixed across folds. Recalibrate each fold's selected checkpoint separately, since thresholds depend on the model. The original TT runs already used the fifth development fault run for validation.
+
 ### Drain and Hawkes log features
 
 The fixed-depth Drain parser masks common variables and groups messages by token length, prefix and similarity. Fit the vocabulary on the union of retained training intervals. A raw log event in multiple sliding windows counts once in the fit. Keep up to `log_max_templates` frequent templates (default 16) plus a channel for unknown and low-frequency templates. Matching uses the frozen parser for validation and test. Cache metadata contains hashed template tokens and the fitted parameters.
