@@ -34,8 +34,10 @@ def validate(cache):
         assert not overlapping, 'Overlapping telemetry between splits'
     total=0
     train_sum=torch.zeros(width);train_count=torch.zeros(width)
+    global_start = 0
     for split in ('train','val','test'):
         ds=WindowDataset(root,split);pair=[]
+        global_start = ds.normalizer.kpi_width
         for i in range(len(ds)):
             d=ds[i];r=ds.rows[i]
             assert d.x.shape==(len(meta['services']),meta['config']['window_seconds']//meta['config']['slice_seconds'],2*width)
@@ -58,9 +60,11 @@ def validate(cache):
                 b=Batch.from_data_list(pair)
                 for idx in (b.edge_index,b.original_edge_index):assert torch.equal(b.batch[idx[0]],b.batch[idx[1]])
                 pair=[]
-    assert (train_sum/train_count.clamp_min(1)).abs().max()<1e-4, 'Train normalization mismatch'
+    # KPI stats use raw records once, whereas the check below weights each cached window.
+    assert (train_sum[global_start:]/train_count[global_start:].clamp_min(1)).abs().max()<1e-4, 'Train normalization mismatch'
     print(json.dumps(dict(validated_windows=total, independent_events=len(event_splits),
                           protocol=protocol, shared_events=shared_events,
+                          kpi_normalization=ds.normalizer.mode,
                           source_windows=meta.get('source_windows'),
                           splits_disjoint=not (shared_events or overlapping))))
 

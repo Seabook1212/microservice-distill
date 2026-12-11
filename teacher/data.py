@@ -15,6 +15,7 @@ import numpy as np
 import torch
 from torch_geometric.data import Data
 from .log_features import LogFeatures, log_tokens
+from .normalization import KPI_NORMALIZATIONS, NodeNormalizer, ServiceKPIStats
 from .topology import TTTopology
 
 METRICS = ['cpu_usage_system', 'cpu_usage_total', 'cpu_usage_user', 'memory_usage', 'memory_working_set', 'rx_bytes', 'tx_bytes']
@@ -378,7 +379,9 @@ def make_graph(start, end, metrics, logs, calls, n, cfg, *, node_only=False, log
         errors = [c[4] for c in cs if c[4] is not None]
         if errors:
             values[node,j,k+2] = np.mean(errors); mask[node,j,k+2] = 1
-    values = np.sign(values)*np.log1p(np.abs(values))
+    first_log_column = len(METRICS) if cfg.get('kpi_normalization') == 'service-zscore' else 0
+    transformed = values[..., first_log_column:]
+    transformed[:] = np.sign(transformed) * np.log1p(np.abs(transformed))
     data = Data(x=torch.from_numpy(np.concatenate([values,mask],-1)),
                 service_id=torch.arange(n), candidate=torch.ones(n,dtype=torch.bool), num_nodes=n)
     if node_only:
@@ -448,6 +451,11 @@ def preprocess(cfg, out, limit=0, eadro_window_cache=None):
     if mode not in ('levels', 'drain_hawkes'):
         raise ValueError('log_features must be levels or drain_hawkes')
     cfg['log_features'] = mode
+    normalization = cfg.setdefault('kpi_normalization', 'global-log1p')
+    if normalization not in KPI_NORMALIZATIONS:
+        raise ValueError(f'Unknown KPI normalization: {normalization}')
+    kpi_stats = (ServiceKPIStats(len(services), len(METRICS))
+                 if normalization == 'service-zscore' else None)
     if source_meta is not None:
         windows, segments, dropped = matched_windows(runs, services, cfg, source_meta, source_rows)
     else:
@@ -468,6 +476,8 @@ def preprocess(cfg, out, limit=0, eadro_window_cache=None):
         name = run['name']
         print('reading', name, flush=True)
         metrics, logs, calls, audits[name] = read_run(run, services, cfg, adapter, log_model)
+        if kpi_stats is not None:
+            kpi_stats.update(metrics, train_intervals(windows[name]))
         for row in windows[name]:
             start, end = row['start'], row['end']
             graph, evidence = make_graph(start, end, metrics, logs, calls, len(services), cfg,
@@ -493,6 +503,8 @@ def preprocess(cfg, out, limit=0, eadro_window_cache=None):
                 mean=mean.tolist(), std=std.tolist(), smoke_limit_per_group=limit)
     if log_model is not None:
         meta['log_model'] = log_model.metadata()
+    if kpi_stats is not None:
+        meta['kpi_statistics'] = kpi_stats.metadata()
     if source_meta is not None:
         meta['source_windows'] = source_meta['source_windows']
         meta['split_audit'] = source_meta['split_audit']
@@ -506,9 +518,7 @@ class WindowDataset(torch.utils.data.Dataset):
     def __init__(self, root, split, static_topology=False):
         self.root=Path(root);self.meta=json.loads((self.root/'metadata.json').read_text());self.rows=[m for m in json.loads((self.root/'manifest.json').read_text()) if m['split']==split]
         check_cache_protocol(self.meta)
-        self.width = len(self.meta['features'])
-        self.mean = torch.tensor(self.meta['mean'])
-        self.std = torch.tensor(self.meta['std'])
+        self.normalizer = NodeNormalizer(self.meta)
         self.topology = None
         if static_topology:
             if self.meta['config']['app'] != 'TT':
@@ -517,6 +527,6 @@ class WindowDataset(torch.utils.data.Dataset):
     def __len__(self): return len(self.rows)
     def __getitem__(self,i):
         d=torch.load(self.root/self.rows[i]['file'],weights_only=False)
-        f=self.width; mask=d.x[...,f:];d.x[...,:f]=((d.x[...,:f]-self.mean)/self.std).float()*mask
+        self.normalizer(d.x, d.service_id)
         if not torch.isfinite(d.x).all():raise ValueError('Nonfinite input')
         return self.topology(d) if self.topology is not None else d

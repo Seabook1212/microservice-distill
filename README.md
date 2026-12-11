@@ -62,7 +62,7 @@ In the default `run` protocol, fault runs are split chronologically by start tim
 
 By default, a positive window must lie entirely within one injection event (`positive_overlap=1`); the minimum overlap fraction is configurable. Boundary windows below the required overlap, windows touching multiple events, and fault gaps/recovery intervals are discarded rather than labeled normal. No user-impact labels are available: detection labels mean only that a system window occurs during fault injection. Positive windows with an unmapped single root cause still contribute to detection, with `target=-1`. Windows touching multiple events are discarded and counted because their labels are ambiguous.
 
-Metric, log, and trace inputs exclude fault types, injected-instance names, and event IDs. Messages with identifiable injection keywords are excluded before counting or fitting templates, and counted in the audit. Normalization is fitted only to observed values in cached training windows: apply signed `log1p`, then scale using training means and standard deviations. Missing values are set to zero, and masks are not scaled.
+Metric, log, and trace inputs exclude fault types, injected-instance names, and event IDs. Messages with identifiable injection keywords are excluded before counting or fitting templates, and counted in the audit. By default, apply signed `log1p`, then scale using means and standard deviations from observed values in cached training windows. Missing values are set to zero, and masks are not scaled.
 
 The service catalog comes from the full set of exported service identifiers, rather than root cause labels. Every catalog service remains a localization candidate, including nodes without call edges. Empty log/trace slices lack collector heartbeats, so they are treated as unknown rather than reliable zeros. Observed zero errors and missing error fields have different masks. Missing `error`/status fields do not imply a zero error rate. Without an explicit timeout marker, `timeout_observed=0`; high latency alone is not classified as a timeout.
 
@@ -106,6 +106,21 @@ Set `MAX_VALIDATION_FPR=0.01` in `scripts/train_tt.sh` to recalibrate the select
 For Eadro comparisons, `DEV_VAL_FOLD` selects the one-based chronological fault run to hold out from development. TT has five development fault runs. Each fold refits preprocessing and trains on the other four. The held-out test runs and the normal-data time blocks are fixed across folds. Recalibrate each fold's selected checkpoint separately, since thresholds depend on the model. The original TT runs already used the fifth development fault run for validation.
 
 To compare against a completed Eadro `upstream-random` experiment, set `PROTOCOL=eadro EADRO_WINDOW_CACHE=<eadro-cache>` with a fresh Teacher cache. The Teacher rebuilds its own features on exactly those windows and records the source manifest digest. Validation reports overlap inherited from the source protocol. The default Eadro chronological split retains its isolation checks.
+
+### KPI normalization comparison
+
+`--kpi-normalization global-log1p` uses the default KPI representation. It applies signed `log1p` and scales each KPI using statistics shared by services. `--kpi-normalization service-zscore` applies a direct z-score for each service and KPI, with the Eadro denominator `std + 1e-8`. This mode fits each service's statistics from raw metric records in the union of its training windows, counting overlapping timestamps once per raw record. Eadro's public preprocessing fits on the complete input CSV. Here, validation and test membership never participates in fitting. Under the window-random protocol, telemetry that occurs in both train and test is still shared by those windows. If a service KPI had no valid training observation, its normalized value is zero.
+
+Log and trace feature transforms, masks and graph construction use the existing pipeline. Regenerate the cache and retrain for each mode. Results include `kpi_normalization` and the cached window identity. The wrapper accepts the same option as `KPI_NORMALIZATION`. To compare the two on exactly the Eadro window manifest, run:
+
+```bash
+export EADRO_WINDOW_CACHE=artifacts/eadro/tt-upstream-random/cache
+for mode in global-log1p service-zscore; do
+  DEVICE=cuda PROTOCOL=eadro LOG_FEATURES=levels KPI_NORMALIZATION="$mode" \
+    STATIC_TOPOLOGY=1 CONTEXT_LOCALIZATION=1 EPOCHS=20 BATCH_SIZE=16 \
+    bash scripts/train_tt.sh
+done
+```
 
 ### Drain and Hawkes log features
 

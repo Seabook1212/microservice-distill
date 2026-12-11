@@ -88,7 +88,7 @@ Validation threshold selection and checkpoint scoring reuse `threshold_from` and
   --output artifacts/tt-student-combined/results --device cpu
 ```
 
-For standalone inference, supply JSON containing `x`, `node_to_window`, and `service_id`. Optional `valid_node` and `candidate` default to true. No labels, edges, edge attributes, cache, or Teacher are needed. `x` normally contains the already-normalized features used in training. `--unnormalized` accepts the pre-z-score cached representation (signed-log1p values followed by masks), and applies the saved training normalization. It does **not** accept raw telemetry or untransformed metric values.
+For standalone inference, supply JSON containing `x`, `node_to_window`, and `service_id`. Optional `valid_node` and `candidate` default to true. No labels, edges, edge attributes, cache, or Teacher are needed. `x` normally contains the already-normalized features used in training. `--unnormalized` accepts the pre-z-score cached representation and applies the checkpoint's statistics by service ID when applicable. In a `service-zscore` cache, the first seven channels are untransformed KPI slice aggregates, and the other value channels use signed `log1p`. In the default cache, all value channels use signed `log1p`. The second half holds the masks. This flag expects assembled node tensors.
 
 Create a real single-window input from a node-only export:
 

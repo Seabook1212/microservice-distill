@@ -9,6 +9,7 @@ import torch
 from torch_geometric.loader import DataLoader
 from teacher.cli import device_for, predict, threshold_from, metrics, checkpoint_score
 from teacher.data import WindowDataset, dump
+from teacher.normalization import NodeNormalizer
 from .data import NodeDataset, export_nodes, manifest_hash
 from .model import Student, BatchAdapter
 
@@ -179,10 +180,7 @@ def infer_payload(model, state, payload, device, top_k=5, raw=False):
     if ids.shape != (len(x),) or (ids < 0).any() or (ids >= len(state['metadata']['services'])).any():
         raise ValueError('Invalid service IDs')
     if raw:
-        # Raw here means pre-normalization cached features, already signed-log1p.
-        f = len(state['metadata']['mean'])
-        x = x.clone()
-        x[..., :f] = (x[..., :f] - x.new_tensor(state['metadata']['mean'])) / x.new_tensor(state['metadata']['std']) * x[..., f:]
+        x = NodeNormalizer(state['metadata'], device)(x.clone(), ids)
     if not torch.isfinite(x).all():
         raise ValueError('Nonfinite input')
     model.eval(); output = model(x, membership, valid)
@@ -210,7 +208,7 @@ def main():
     p.add_argument('--device', default='auto', choices=['auto','cpu','cuda'])
     p.add_argument('--split', default='test', choices=['train','val','test'])
     p.add_argument('--input'); p.add_argument('--top-k', type=int, default=5)
-    p.add_argument('--unnormalized', action='store_true', help='Input is signed-log1p features plus masks, before z-score normalization')
+    p.add_argument('--unnormalized', action='store_true', help='Input uses the checkpoint cache representation before z-score normalization')
     args = p.parse_args()
     required = {
         'export-nodes': ('cache',),

@@ -16,6 +16,9 @@ log_args=()
 if [[ -n "${LOG_FEATURES:-}" ]]; then
   log_args+=(--log-features "$LOG_FEATURES")
 fi
+if [[ -n "${KPI_NORMALIZATION:-}" ]]; then
+  log_args+=(--kpi-normalization "$KPI_NORMALIZATION")
+fi
 if [[ -n "${DEV_VAL_FOLD:-}" ]]; then
   log_args+=(--development-fold "$DEV_VAL_FOLD")
 fi
@@ -33,7 +36,7 @@ model="$work_dir/model"
 printf '%s full-window outputs in %s\n' "$app" "$work_dir"
 
 if [[ -n "${CACHE_DIR:-}" ]]; then
-  "$python_bin" - "$cache" "$config" "$protocol" "${LOG_FEATURES:-}" "${DEV_VAL_FOLD:-}" <<'PY'
+  "$python_bin" - "$cache" "$config" "$protocol" "${LOG_FEATURES:-}" "${DEV_VAL_FOLD:-}" "${KPI_NORMALIZATION:-}" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -53,6 +56,9 @@ if metadata['config'].get('log_features', 'levels') != expected_logs:
     sys.exit('Cache log feature mode mismatch')
 if sys.argv[5] and metadata['config'].get('development_fold') != int(sys.argv[5]):
     sys.exit('Cache development fold mismatch')
+expected_kpi = sys.argv[6] or config.get('kpi_normalization', 'global-log1p')
+if metadata['config'].get('kpi_normalization', 'global-log1p') != expected_kpi:
+    sys.exit('Cache KPI normalization mismatch')
 if metadata['smoke_limit_per_group'] != 0:
     sys.exit('Full-window training requires a cache built without --limit-per-group')
 PY
