@@ -3,6 +3,7 @@
 import hashlib
 import json
 import math
+from bisect import bisect_left
 from collections import Counter
 from pathlib import Path
 
@@ -19,10 +20,63 @@ from .hawkes import backend_for
 from .topology import static_edges
 
 
+SPLIT_POLICIES = ('upstream-random', 'chronological')
+
+
 def window_identity(rows):
     fields = ('run', 'start', 'end', 'split', 'y', 'target', 'event_ids')
     return hashlib.sha256(json.dumps([[r[k] for k in fields] for r in rows],
                                      separators=(',', ':')).encode()).hexdigest()
+
+
+def upstream_split(windows, seed, test_ratio):
+    """Shuffle all retained windows, then reserve validation inside the training pool."""
+    if not 0 < test_ratio < 1:
+        raise ValueError('test_ratio must be between 0 and 1')
+    rows = [row for group in windows.values() for row in group]
+    indices = np.arange(len(rows))
+    np.random.RandomState(seed).shuffle(indices)
+    # Match upstream's two floors, which can leave one window unused.
+    pool = int((1 - test_ratio) * len(rows))
+    test = int(test_ratio * len(rows))
+    val = max(1, int(pool * .1))
+    if pool <= val or not test:
+        raise ValueError('Too few windows for the random split; increase --limit-per-group')
+    split = {i: ('train' if j < pool - val else 'val' if j < pool else 'test')
+             for j, i in enumerate(indices[:pool + test])}
+    offset = 0
+    for run, group in windows.items():
+        windows[run] = [dict(row, split=split[i]) for i, row in enumerate(group, offset) if i in split]
+        offset += len(group)
+    return len(rows) - pool - test
+
+
+def plan_eadro_windows(runs, services, cfg, limit, policy, test_ratio):
+    if policy == 'upstream-random':
+        segments = {r['name']: [(None, r['meta']['start'], r['meta']['end'])] for r in runs}
+        windows, _ = plan_windows(runs, segments, services, cfg, limit)
+        discarded = upstream_split(windows, cfg.get('seed', 42), test_ratio)
+        return windows, discarded
+    segments = split_segments(runs, 'eadro', cfg.get('development_fold'))
+    windows, _ = plan_windows(runs, segments, services, cfg, limit)
+    return windows, 0
+
+
+def audit_split(windows):
+    train_events, test_events = set(), set()
+    overlapping = 0
+    for rows in windows.values():
+        spans = train_intervals(rows)
+        starts = [lo for lo, _ in spans]
+        for row in rows:
+            if row['split'] == 'train':
+                train_events.update(row['event_ids'])
+            elif row['split'] == 'test':
+                test_events.update(row['event_ids'])
+                i = bisect_left(starts, row['end']) - 1
+                overlapping += int(i >= 0 and spans[i][1] > row['start'])
+    return dict(test_windows_overlapping_train=overlapping,
+                test_events_shared_with_train=len(test_events & train_events))
 
 
 def telemetry_series(run, metrics, calls, nodes):
@@ -112,7 +166,13 @@ def fit_modal_stats(runs, intervals, services, cfg, adapter):
     return metrics_fit.parameters(), traces_fit.parameters()
 
 
-def preprocess(cfg, output, limit, maximum, backend, window_cache=None):
+def preprocess(cfg, output, limit, maximum, backend, window_cache=None,
+               split_policy=None, test_ratio=.3):
+    policy = split_policy or ('chronological' if window_cache is not None else 'upstream-random')
+    if policy not in SPLIT_POLICIES:
+        raise ValueError(f'Unknown Eadro split policy: {policy}')
+    if policy == 'upstream-random' and window_cache is not None:
+        raise ValueError('--window-cache requires the chronological split policy')
     estimate = backend_for(backend)
     root = Path(output)
     root.mkdir(parents=True, exist_ok=True)
@@ -133,13 +193,17 @@ def preprocess(cfg, output, limit, maximum, backend, window_cache=None):
     services = sorted({f.stem for r in runs for f in (Path(r['path'])/'metrics').glob('*.csv')})
     if expected is not None and services != meta['services']:
         raise ValueError('Raw data and window cache service catalogs differ')
-    windows, _ = plan_windows(runs, split_segments(runs, 'eadro'), services, cfg, limit)
+    windows, discarded = plan_eadro_windows(runs, services, cfg, limit, policy, test_ratio)
     manifest = [row for group in windows.values() for row in group]
     digest = window_identity(manifest)
     if expected is not None and digest != window_identity(expected):
         raise ValueError('Raw data and window cache produce different windows or labels')
     if {r['split'] for r in manifest} != {'train', 'val', 'test'}:
         raise ValueError('Each split must contain windows')
+    split_audit = audit_split(windows)
+    split_audit['discarded_by_rounding'] = discarded
+    print(json.dumps(dict(split_policy=policy, counts=Counter(r['split'] for r in manifest),
+                          split_audit=split_audit)), flush=True)
     ids = {name: i for i, name in enumerate(services)}
     adapter = TTAdapter if cfg['app'] == 'TT' else SNAdapter
     intervals = {run: train_intervals(rows) for run, rows in windows.items()}
@@ -181,7 +245,11 @@ def preprocess(cfg, output, limit, maximum, backend, window_cache=None):
                     edge_index=static_edges(cfg['app'], services), log_dim=width,
                     log_templates=[list(miner.templates[i]) for i in vocabulary],
                     hawkes_backend=backend, source_windows=digest, config=cfg,
-                    smoke_limit_per_group=limit)
+                    smoke_limit_per_group=limit, split_policy=policy, split_audit=split_audit)
+    if policy == 'upstream-random':
+        cfg['split_strategy'] = 'upstream_random_v1'
+        metadata.update(split_seed=cfg.get('seed', 42), requested_test_ratio=test_ratio,
+                        validation_fraction_of_training_pool=.1)
     dump(root / 'manifest.json', manifest)
     dump(root / 'metadata.json', metadata)
     print(json.dumps(Counter(r['split'] for r in manifest)), flush=True)

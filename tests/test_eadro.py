@@ -3,10 +3,32 @@ import pytest
 import torch
 
 from eadro.cli import report_metrics
-from eadro.data import Windows, telemetry_series, window_identity
+from eadro.data import Windows, audit_split, telemetry_series, upstream_split, window_identity
 from eadro.hawkes import likelihood_baseline
 from eadro.model import Eadro, joint_loss
 from teacher.data import dump
+
+
+def test_public_shuffle_keeps_upstream_test_membership():
+    windows = {'first': [{'id': i} for i in range(50)],
+               'second': [{'id': i} for i in range(50, 101)]}
+    assert upstream_split(windows, 42, .3) == 1
+    upstream = np.arange(101)
+    np.random.RandomState(42).shuffle(upstream)
+    rows = [row for group in windows.values() for row in group]
+    assert {r['id'] for r in rows if r['split'] == 'test'} == set(upstream[70:100])
+    assert {r['id'] for r in rows if r['split'] == 'val'} == set(upstream[63:70])
+    assert {r['id'] for r in rows if r['split'] == 'train'} == set(upstream[:63])
+    assert [row['id'] for row in rows] == sorted(row['id'] for row in rows)
+
+
+def test_split_audit_counts_shared_events_and_true_interval_overlap():
+    rows = {'r': [dict(start=0, end=10, split='train', event_ids=['a']),
+                  dict(start=1, end=11, split='test', event_ids=['a']),
+                  dict(start=10, end=20, split='test', event_ids=['b'])],
+            'other': [dict(start=1, end=11, split='test', event_ids=['c'])]}
+    assert audit_split(rows) == {'test_windows_overlapping_train': 1,
+                                 'test_events_shared_with_train': 1}
 
 
 @pytest.mark.parametrize('attention', ['public', 'dot-product'])

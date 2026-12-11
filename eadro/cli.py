@@ -13,7 +13,7 @@ from torch.utils.data import DataLoader
 from teacher.cli import checkpoint_score, device_for, metrics, threshold_from
 from teacher.data import dump
 
-from .data import Windows, preprocess
+from .data import SPLIT_POLICIES, Windows, preprocess
 from .model import Eadro, joint_loss
 
 
@@ -126,6 +126,8 @@ def evaluate(args, device):
     report.update(model='eadro', device=str(device), batch_size=batch_size, seed=state['seed'],
                   epoch=state['epoch'], threshold_policy=state['threshold_policy'],
                   source_windows=ds.meta['source_windows'], hawkes_backend=ds.meta['hawkes_backend'],
+                  split_policy=ds.meta.get('split_policy', 'chronological'),
+                  split_audit=ds.meta.get('split_audit'),
                   forward_seconds=forward, split=args.split,
                   parameters=sum(p.numel() for p in model.parameters()),
                   smoke_limit_per_group=ds.meta['smoke_limit_per_group'],
@@ -158,6 +160,10 @@ def main():
     prep.add_argument('--data-root')
     prep.add_argument('--cache', required=True)
     prep.add_argument('--window-cache', help='Match the exact windows of an existing Teacher cache')
+    prep.add_argument('--split-policy', choices=SPLIT_POLICIES,
+                      help='Defaults to upstream-random, or chronological with --window-cache')
+    prep.add_argument('--test-ratio', type=float, default=.3,
+                      help='Test fraction for upstream-random (default: 0.30)')
     prep.add_argument('--limit-per-group', type=int, default=0)
     prep.add_argument('--max-templates', type=int, default=32)
     prep.add_argument('--hawkes-backend', choices=('scipy', 'tick'), default='scipy')
@@ -186,11 +192,15 @@ def main():
     if args.command == 'preprocess':
         if args.limit_per_group < 0 or args.max_templates < 1:
             parser.error('Use a nonnegative window limit and at least one log template')
+        if not 0 < args.test_ratio < 1:
+            parser.error('--test-ratio must be between 0 and 1')
+        if args.window_cache and args.split_policy == 'upstream-random':
+            parser.error('--window-cache requires the chronological split policy')
         cfg = json.loads(Path(args.config).read_text())
         if args.data_root:
             cfg['data_root'] = args.data_root
         preprocess(cfg, args.cache, args.limit_per_group, args.max_templates,
-                   args.hawkes_backend, args.window_cache)
+                   args.hawkes_backend, args.window_cache, args.split_policy, args.test_ratio)
         return
     if args.threads < 1 or (args.batch_size is not None and args.batch_size < 1):
         parser.error('Thread count and batch size must be positive')
