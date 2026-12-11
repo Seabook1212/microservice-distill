@@ -51,6 +51,8 @@ class NodeNormalizer:
             stats = metadata['kpi_statistics']
             self.kpi_mean = torch.as_tensor(stats['mean'], dtype=torch.float64, device=device)
             self.kpi_std = torch.as_tensor(stats['std'], dtype=torch.float64, device=device)
+            # Match Eadro's local fallback for training-constant channels.
+            self.kpi_std = torch.where(self.kpi_std > 1e-6, self.kpi_std, 1.)
             self.kpi_count = torch.as_tensor(stats['count'], device=device)
             self.kpi_width = self.kpi_mean.size(1)
 
@@ -62,6 +64,6 @@ class NodeNormalizer:
             mean = self.kpi_mean[service_id, None]
             std = self.kpi_std[service_id, None]
             observed = (self.kpi_count[service_id, None] > 0) & mask[..., :k].bool()
-            z = (values[..., :k] - mean) / (std + 1e-8)
+            z = (values[..., :k] - mean) / std
             values[..., :k] = z.masked_fill(~observed, 0).to(x.dtype)
         return x

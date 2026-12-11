@@ -32,9 +32,9 @@ def test_service_normalization_preserves_non_kpi_values_and_applies_service_ids(
     metadata = dict(config=dict(kpi_normalization='service-zscore'),
                     mean=[0.] * f, std=[1.] * f,
                     kpi_statistics=dict(mean=[[10.] * k, [100.] * k],
-                                        std=[[2.] * k, [20.] * k], count=[[1] * k, [1] * k]))
+                                        std=[[0.] * k, [20.] * k], count=[[1] * k, [1] * k]))
     # Node-only inference can provide services in a different order than the cache.
     actual = NodeNormalizer(metadata)(service.x.flip(0), torch.tensor([1, 0]))
-    torch.testing.assert_close(actual[:, 0, 0], torch.tensor([1., .5]))
+    torch.testing.assert_close(actual[:, 0, 0], torch.tensor([1., 1.]))
     assert not actual[..., 1:k].any()
     torch.testing.assert_close(actual.flip(0)[..., k:], baseline.x[..., k:])
