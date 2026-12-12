@@ -107,6 +107,19 @@ For Eadro comparisons, `DEV_VAL_FOLD` selects the one-based chronological fault 
 
 To compare against a completed Eadro `upstream-random` experiment, set `PROTOCOL=eadro EADRO_WINDOW_CACHE=<eadro-cache>` with a fresh Teacher cache. The Teacher rebuilds its own features on exactly those windows and records the source manifest digest. Validation reports overlap inherited from the source protocol. The default Eadro chronological split retains its isolation checks.
 
+### Within-run temporal comparison
+
+```bash
+DEVICE=cuda bash scripts/compare_run_temporal.sh tt
+DEVICE=cuda bash scripts/compare_run_temporal.sh sn
+```
+
+The runner trains, selects checkpoints on validation and evaluates five models for each app. It runs the GRU + GATv2 Teacher, Eadro, MODIFy, the supervised Student and the Student with context and logits distillation from the new Teacher checkpoint. It checks the shared window digest and test denominators across all five reports before writing `comparison.csv`. Each app prints its own `artifacts/<app>-run-temporal.*/` output path.
+
+The `run-temporal` split follows MODIFy's within-run time split and keeps the project's 10-second windows with one-second strides. For each collection run, the first 70% of the timeline is development and the final 30% is test. The last 10% of development is reserved for validation, yielding approximately 63/7/30 by time. The repository's window and label rules apply independently inside each partition. Raw telemetry intervals cannot overlap across partitions. An injection spanning a cutoff can contribute separate windows to multiple partitions, and the split audit records shared fault events.
+
+The script uses the existing TT/SN paths, 20 epochs, batch size 16, and the same validation F1 floor of 0.995 for all five models. Its Teacher/Student defaults use log levels, per-service KPI z-scores and context localization, with static topology for TT. Override `DATA_ROOT`, `EPOCHS`, `BATCH_SIZE`, `MIN_VALIDATION_F1`, `LOG_FEATURES`, `KPI_NORMALIZATION` or `STATIC_TOPOLOGY` to match a previous experiment. For a CPU smoke run, set `DEVICE=cpu EPOCHS=1 LIMIT_PER_GROUP=16`. A completed run-temporal 70/30 Eadro cache can be reused through `EADRO_CACHE_DIR`. Normalization and log vocabularies are fitted on the new training windows.
+
 ### KPI normalization comparison
 
 `--kpi-normalization global-log1p` uses the default KPI representation. It applies signed `log1p` and scales each KPI using statistics shared by services. `--kpi-normalization service-zscore` applies a direct z-score for each service and KPI, using the local Eadro baseline’s scale of 1 when the training standard deviation is at most `1e-6`. The public preprocessing uses `std + 1e-8`. This mode fits each service's statistics from raw metric records in the union of its training windows, counting overlapping timestamps once per raw record. Eadro's public preprocessing fits on the complete input CSV. Here, validation and test membership never participates in fitting. Under the window-random protocol, telemetry that occurs in both train and test is still shared by those windows. If a service KPI had no valid training observation, its normalized value is zero.

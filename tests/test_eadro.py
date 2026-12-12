@@ -3,10 +3,11 @@ import pytest
 import torch
 
 from eadro.cli import report_metrics
-from eadro.data import Windows, audit_split, telemetry_series, upstream_split, window_identity
+from eadro.data import (Windows, audit_split, plan_eadro_windows, telemetry_series,
+                        upstream_split, window_identity)
 from eadro.hawkes import likelihood_baseline
 from eadro.model import Eadro, joint_loss
-from teacher.data import dump
+from teacher.data import dump, matched_windows
 
 
 def test_public_shuffle_keeps_upstream_test_membership():
@@ -29,6 +30,33 @@ def test_split_audit_counts_shared_events_and_true_interval_overlap():
             'other': [dict(start=1, end=11, split='test', event_ids=['c'])]}
     assert audit_split(rows) == {'test_windows_overlapping_train': 1,
                                  'test_events_shared_with_train': 1}
+
+
+def test_run_temporal_shares_a_crossing_event_but_not_its_telemetry():
+    runs = [
+        dict(name='fault', normal=False,
+             meta=dict(start=1000., end=1099., faults=[dict(name='service', start=1059., duration=18)])),
+        dict(name='normal', normal=True, meta=dict(start=2000., end=2099., faults=[])),
+    ]
+    cfg = dict(app='TT', window_seconds=3, stride_seconds=1, positive_overlap=1.)
+    services = ['service']
+    windows, _ = plan_eadro_windows(runs, services, cfg, 2, 'run-temporal', .3)
+    rows = [r for group in windows.values() for r in group]
+    assert {r['split'] for r in windows['fault']} == {'train', 'val', 'test'}
+    assert audit_split(windows, include_validation=True) == {
+        'test_windows_overlapping_train': 0, 'test_events_shared_with_train': 1,
+        'validation_events_shared_with_train': 1, 'test_events_shared_with_validation': 1,
+    }
+    meta = dict(services=services, source_windows=window_identity(rows), split_policy='run-temporal',
+                requested_test_ratio=.3, smoke_limit_per_group=2)
+    matched, segments, _ = matched_windows(runs, services, cfg, meta, rows)
+    assert segments['fault'] == [('train', 1000., 1063), ('val', 1063, 1070), ('test', 1070, 1099.)]
+    assert matched == windows
+    for run, group in matched.items():
+        bounds = {name: (lo, hi) for name, lo, hi in segments[run]}
+        for row in group:
+            lo, hi = bounds[row['split']]
+            assert lo <= row['start'] < row['end'] < hi
 
 
 @pytest.mark.parametrize('attention', ['public', 'dot-product'])

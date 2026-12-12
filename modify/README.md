@@ -23,6 +23,8 @@ For local data, pass `--data-root '/path/to/TT Dataset'` or the SN equivalent at
 
 Fresh MODIFy preprocessing defaults to the project's chronological Eadro protocol: 10-second windows, one-second slices and stride, held-out fault runs, and disjoint normal time blocks. Choose the same cache, validation policy, seed, epochs, and batch size when comparing experiments. For an Eadro upstream-random comparison starting from raw data, explicitly pass `--split-policy upstream-random` and match its test ratio and seed.
 
+Use `--split-policy run-temporal` to follow MODIFy's within-run train/test cut while keeping the project's 10-second windows and validation holdout. The [five-model runner](../README.md#within-run-temporal-comparison) uses this protocol and one shared window manifest.
+
 ## Compare with a completed Teacher run
 
 Pass the original Eadro modality cache and the Teacher run directory. The script verifies the

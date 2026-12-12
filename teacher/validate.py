@@ -4,7 +4,8 @@ from pathlib import Path
 from collections import defaultdict
 import torch
 from torch_geometric.data import Batch
-from .data import MATCHED_EADRO_SPLIT, WindowDataset, check_cache_protocol, window_identity
+from .data import (MATCHED_EADRO_SPLIT, RUN_TEMPORAL_SPLIT, WindowDataset,
+                   check_cache_protocol, window_identity)
 
 
 def validate(cache):
@@ -16,21 +17,24 @@ def validate(cache):
         for event in row['event_ids']:event_splits[event].add(row['split'])
         run_rows[row['run']].append(row)
     protocol = meta['config'].get('protocol', 'run')
-    matched = meta['config'].get('split_strategy') == MATCHED_EADRO_SPLIT
-    if matched:
+    strategy = meta['config'].get('split_strategy')
+    window_random = strategy == MATCHED_EADRO_SPLIT
+    run_temporal = strategy == RUN_TEMPORAL_SPLIT
+    if window_random or run_temporal:
         assert window_identity(rows) == meta['source_windows'], 'Matched Eadro window manifest changed'
     shared_events = sum(len(splits) > 1 for splits in event_splits.values())
     overlapping = False
     for group in run_rows.values():
-        if not matched and any(row['event_ids'] for row in group):
+        if not (window_random or run_temporal) and any(row['event_ids'] for row in group):
             assert len({row['split'] for row in group}) == 1, 'Fault run crosses splits'
         latest_end = {}
         for row in sorted(group, key=lambda r: r['start']):
             split = row['split']
             overlapping |= any(end > row['start'] for other, end in latest_end.items() if other != split)
             latest_end[split] = max(row['end'], latest_end.get(split, row['end']))
-    if not matched:
+    if not (window_random or run_temporal):
         assert not shared_events, 'Event leakage'
+    if not window_random:
         assert not overlapping, 'Overlapping telemetry between splits'
     total=0
     train_sum=torch.zeros(width);train_count=torch.zeros(width)
@@ -64,6 +68,7 @@ def validate(cache):
     assert (train_sum[global_start:]/train_count[global_start:].clamp_min(1)).abs().max()<1e-4, 'Train normalization mismatch'
     print(json.dumps(dict(validated_windows=total, independent_events=len(event_splits),
                           protocol=protocol, shared_events=shared_events,
+                          split_strategy=strategy, overlapping_telemetry=overlapping,
                           kpi_normalization=ds.normalizer.mode,
                           source_windows=meta.get('source_windows'),
                           splits_disjoint=not (shared_events or overlapping))))

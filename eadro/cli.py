@@ -178,7 +178,7 @@ def main(*, model_class=Eadro, model_name='eadro'):
                   if eadro else 'Defaults to chronological')
     prep.add_argument('--split-policy', choices=SPLIT_POLICIES, help=split_help)
     prep.add_argument('--test-ratio', type=float, default=.3,
-                      help='Test fraction for upstream-random (default: 0.30)')
+                      help='Test fraction for upstream-random or run-temporal (default: 0.30)')
     prep.add_argument('--limit-per-group', type=int, default=0)
     prep.add_argument('--max-templates', type=int, default=32)
     prep.add_argument('--hawkes-backend', choices=('scipy', 'tick'), default='scipy')
@@ -212,7 +212,7 @@ def main(*, model_class=Eadro, model_name='eadro'):
             parser.error('Use a nonnegative window limit and at least one log template')
         if not 0 < args.test_ratio < 1:
             parser.error('--test-ratio must be between 0 and 1')
-        if args.window_cache and args.split_policy == 'upstream-random':
+        if args.window_cache and args.split_policy not in (None, 'chronological'):
             parser.error('--window-cache requires the chronological split policy')
         cfg = json.loads(Path(args.config).read_text())
         if args.data_root:

@@ -44,7 +44,7 @@ for mode in supervised context; do
   { TIMEFORMAT='%3R'; time "$python_bin" -m student.cli train \
     --config "configs/student_$mode.json" --cache "$CACHE_DIR" --nodes "$nodes" \
     --output "$run/model" --context-localization --min-validation-f1 "${MIN_VALIDATION_F1:-0.995}" \
-    "${settings[@]}" "${teacher_args[@]}" 2>&1 | tee "$run/train.log"; } 2>"$run/train.seconds"
+    "${settings[@]}" ${teacher_args[@]+"${teacher_args[@]}"} 2>&1 | tee "$run/train.log"; } 2>"$run/train.seconds"
   { TIMEFORMAT='%3R'; time "$python_bin" -m student.cli evaluate \
     --nodes "$nodes" --checkpoint "$run/model/best.pt" --output "$run/results" \
     --device "$device" --batch-size "${BATCH_SIZE:-16}" 2>&1 | tee "$run/test.log"; } 2>"$run/test.seconds"

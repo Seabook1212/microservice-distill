@@ -10,16 +10,17 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 
-from teacher.data import (METRICS, SNAdapter, TTAdapter, check_cache_protocol, discover,
-                          dump, interval_rows, plan_windows, protocol_config, read_logs,
-                          read_run, split_segments, train_intervals, window_identity)
+from teacher.data import (MATCHED_WINDOW_POLICIES, METRICS, SNAdapter, TTAdapter,
+                          VALIDATION_FRACTION_OF_DEVELOPMENT, check_cache_protocol, discover,
+                          dump, interval_rows, plan_windows, protocol_config, read_logs, read_run,
+                          run_temporal_segments, split_segments, train_intervals, window_identity)
 from teacher.log_features import Drain
 
 from .hawkes import backend_for
 from .topology import static_edges
 
 
-SPLIT_POLICIES = ('upstream-random', 'chronological')
+SPLIT_POLICIES = ('upstream-random', 'chronological', 'run-temporal')
 
 
 def upstream_split(windows, seed, test_ratio):
@@ -50,26 +51,30 @@ def plan_eadro_windows(runs, services, cfg, limit, policy, test_ratio):
         windows, _ = plan_windows(runs, segments, services, cfg, limit)
         discarded = upstream_split(windows, cfg.get('seed', 42), test_ratio)
         return windows, discarded
-    segments = split_segments(runs, 'eadro', cfg.get('development_fold'))
+    segments = (run_temporal_segments(runs, test_ratio) if policy == 'run-temporal'
+                else split_segments(runs, 'eadro', cfg.get('development_fold')))
     windows, _ = plan_windows(runs, segments, services, cfg, limit)
     return windows, 0
 
 
-def audit_split(windows):
-    train_events, test_events = set(), set()
+def audit_split(windows, include_validation=False):
+    events = {split: set() for split in ('train', 'val', 'test')}
     overlapping = 0
     for rows in windows.values():
         spans = train_intervals(rows)
         starts = [lo for lo, _ in spans]
         for row in rows:
-            if row['split'] == 'train':
-                train_events.update(row['event_ids'])
-            elif row['split'] == 'test':
-                test_events.update(row['event_ids'])
+            split = row['split']
+            events[split].update(row['event_ids'])
+            if split == 'test':
                 i = bisect_left(starts, row['end']) - 1
                 overlapping += int(i >= 0 and spans[i][1] > row['start'])
-    return dict(test_windows_overlapping_train=overlapping,
-                test_events_shared_with_train=len(test_events & train_events))
+    report = dict(test_windows_overlapping_train=overlapping,
+                  test_events_shared_with_train=len(events['test'] & events['train']))
+    if include_validation:
+        report.update(validation_events_shared_with_train=len(events['val'] & events['train']),
+                      test_events_shared_with_validation=len(events['test'] & events['val']))
+    return report
 
 
 def telemetry_series(run, metrics, calls, nodes):
@@ -164,8 +169,10 @@ def preprocess(cfg, output, limit, maximum, backend, window_cache=None,
     policy = split_policy or ('chronological' if window_cache is not None else 'upstream-random')
     if policy not in SPLIT_POLICIES:
         raise ValueError(f'Unknown Eadro split policy: {policy}')
-    if policy == 'upstream-random' and window_cache is not None:
+    if policy != 'chronological' and window_cache is not None:
         raise ValueError('--window-cache requires the chronological split policy')
+    if policy == 'run-temporal' and cfg.get('development_fold') is not None:
+        raise ValueError('run-temporal reserves validation within each run; omit development_fold')
     estimate = backend_for(backend)
     root = Path(output)
     root.mkdir(parents=True, exist_ok=True)
@@ -193,7 +200,7 @@ def preprocess(cfg, output, limit, maximum, backend, window_cache=None,
         raise ValueError('Raw data and window cache produce different windows or labels')
     if {r['split'] for r in manifest} != {'train', 'val', 'test'}:
         raise ValueError('Each split must contain windows')
-    split_audit = audit_split(windows)
+    split_audit = audit_split(windows, include_validation=policy == 'run-temporal')
     split_audit['discarded_by_rounding'] = discarded
     print(json.dumps(dict(split_policy=policy, counts=Counter(r['split'] for r in manifest),
                           split_audit=split_audit)), flush=True)
@@ -239,10 +246,13 @@ def preprocess(cfg, output, limit, maximum, backend, window_cache=None,
                     log_templates=[list(miner.templates[i]) for i in vocabulary],
                     hawkes_backend=backend, source_windows=digest, config=cfg,
                     smoke_limit_per_group=limit, split_policy=policy, split_audit=split_audit)
+    if policy in MATCHED_WINDOW_POLICIES:
+        cfg['split_strategy'] = MATCHED_WINDOW_POLICIES[policy]
+        metadata['requested_test_ratio'] = test_ratio
     if policy == 'upstream-random':
-        cfg['split_strategy'] = 'upstream_random_v1'
-        metadata.update(split_seed=cfg.get('seed', 42), requested_test_ratio=test_ratio,
-                        validation_fraction_of_training_pool=.1)
+        metadata.update(split_seed=cfg.get('seed', 42), validation_fraction_of_training_pool=.1)
+    elif policy == 'run-temporal':
+        metadata['validation_fraction_of_training_pool'] = VALIDATION_FRACTION_OF_DEVELOPMENT
     dump(root / 'manifest.json', manifest)
     dump(root / 'metadata.json', metadata)
     print(json.dumps(Counter(r['split'] for r in manifest)), flush=True)

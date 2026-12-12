@@ -215,7 +215,7 @@ def main():
     p.add_argument('--protocol', choices=['run', 'eadro'], help='Window and split protocol for preprocessing')
     p.add_argument('--log-features', choices=['levels', 'drain_hawkes'], help='Log features for preprocessing')
     p.add_argument('--kpi-normalization', choices=KPI_NORMALIZATIONS, help='KPI scaling for preprocessing')
-    p.add_argument('--eadro-window-cache', help='Reuse the exact windows and split from an upstream-random Eadro cache')
+    p.add_argument('--eadro-window-cache', help='Match the windows of an upstream-random or run-temporal Eadro cache')
     p.add_argument('--development-fold', type=int, help='Hold out the numbered development fault run for validation')
     p.add_argument('--max-validation-fpr', type=float, help='Maximum validation normal-window false-positive rate')
     p.add_argument('--static-topology', action='store_true', help='Add static TT dependency edges during training')
