@@ -159,7 +159,8 @@ def evaluate(args):
     detected = {e for pred, r in zip(rows, ds.rows, strict=True) if r['y'] == 1 and pred['probability'] >= state['threshold'] for e in r['event_ids']}
     report.update(independent_events=len(events), detected_events=len(detected),
                   event_recall=len(detected)/len(events) if events else None,
-                  forward_seconds=elapsed, checkpoint_epoch=state['epoch'],
+                  forward_seconds=elapsed, parameters=sum(p.numel() for p in model.parameters()),
+                  checkpoint_epoch=state['epoch'],
                   smoke_limit_per_group=ds.meta['smoke_limit_per_group'], protocol=ds.meta['config'].get('protocol', 'run'),
                   split_strategy=ds.meta['config'].get('split_strategy'),
                   kpi_normalization=ds.meta['config'].get('kpi_normalization', 'global-log1p'),

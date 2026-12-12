@@ -138,12 +138,18 @@ def evaluate(args, device):
                       unseen_windows=sum(i in unseen for i in valid),
                       valid_windows=len(valid)),
                   fixed_argmax=report_metrics(rows, ARGMAX_THRESHOLD))
+    detected = set()
     for p, row in zip(rows, ds.rows, strict=True):
         p['window_id'] = f"{row['run']}:{row['end']:.3f}"
         p['target_service'] = services[p['target']] if p['target'] >= 0 else None
         p['ranking'] = [services[i] for i in p['ranking']]
         p['alert'] = p['probability'] >= threshold
         p['top_k'] = p['ranking'][:args.top_k] if p['alert'] else []
+        if p['alert'] and row['y'] == 1:
+            detected.update(row['event_ids'])
+    report['detected_events'] = len(detected)
+    events = report['independent_events']
+    report['event_recall'] = len(detected) / events if events else None
     out = Path(args.output)
     out.mkdir(parents=True, exist_ok=True)
     dump(out / 'predictions.json', rows)

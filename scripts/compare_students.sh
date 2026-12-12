@@ -7,7 +7,12 @@ cd "$(dirname "$0")/.."
 python_bin="${PYTHON_BIN:-.venv/bin/python}"
 device="${DEVICE:-auto}"
 mkdir -p artifacts
-out="$(mktemp -d artifacts/student-paired.XXXXXX)"
+if [[ -n "${STUDENT_OUTPUT_DIR:-}" ]]; then
+  out="$STUDENT_OUTPUT_DIR"
+  mkdir "$out"
+else
+  out="$(mktemp -d artifacts/student-paired.XXXXXX)"
+fi
 nodes="${NODE_CACHE_DIR:-$out/nodes}"
 printf 'Student comparison outputs in %s\n' "$out"
 
