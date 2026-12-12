@@ -213,6 +213,8 @@ def evaluate(args,device):
 def main():
     p=argparse.ArgumentParser();p.add_argument('command',choices=['preprocess','train','evaluate','calibrate']);p.add_argument('--config');p.add_argument('--data-root');p.add_argument('--cache',required=True);p.add_argument('--output',default='artifacts/model');p.add_argument('--checkpoint');p.add_argument('--limit-per-group',type=int,default=0);p.add_argument('--epochs',type=int);p.add_argument('--device',default='auto',choices=['auto','cpu','cuda']);p.add_argument('--split',default='test',choices=['train','val','test']);p.add_argument('--top-k',type=int,default=5)
     p.add_argument('--protocol', choices=['run', 'eadro'], help='Window and split protocol for preprocessing')
+    p.add_argument('--split-policy', choices=['upstream-random'],
+                   help='Build the original Eadro random window split directly from raw data')
     p.add_argument('--log-features', choices=['levels', 'drain_hawkes'], help='Log features for preprocessing')
     p.add_argument('--kpi-normalization', choices=KPI_NORMALIZATIONS, help='KPI scaling for preprocessing')
     p.add_argument('--eadro-window-cache', help='Match the windows of an upstream-random or run-temporal Eadro cache')
@@ -242,7 +244,7 @@ def main():
         if args.kpi_normalization:
             cfg['kpi_normalization'] = args.kpi_normalization
         cfg = protocol_config(cfg, args.protocol or cfg.get('protocol', 'run'))
-        preprocess(cfg,args.cache,args.limit_per_group,args.eadro_window_cache)
+        preprocess(cfg,args.cache,args.limit_per_group,args.eadro_window_cache,args.split_policy)
         return
     try:
         device = device_for(args.device)

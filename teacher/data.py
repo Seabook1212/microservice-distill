@@ -17,6 +17,7 @@ from torch_geometric.data import Data
 from .log_features import LogFeatures, log_tokens
 from .normalization import KPI_NORMALIZATIONS, NodeNormalizer, ServiceKPIStats
 from .topology import TTTopology
+from .window_splits import audit_split, train_intervals, upstream_split
 
 METRICS = ['cpu_usage_system', 'cpu_usage_total', 'cpu_usage_user', 'memory_usage', 'memory_working_set', 'rx_bytes', 'tx_bytes']
 FEATURES = METRICS + ['log_count', 'log_error', 'log_warn', 'log_info'] + ['in_count', 'in_latency_ms', 'in_error_rate', 'out_count', 'out_latency_ms', 'out_error_rate']
@@ -140,20 +141,6 @@ def plan_windows(runs, segments, services, cfg, limit):
                 if limit and count == limit:
                     break
     return windows, dropped
-
-
-def train_intervals(rows):
-    """Union of training windows, so repeated timestamps are fit just once."""
-    merged = []
-    for row in rows:
-        if row['split'] != 'train':
-            continue
-        lo, hi = row['start'], row['end']
-        if merged and lo <= merged[-1][1]:
-            merged[-1] = (merged[-1][0], max(hi, merged[-1][1]))
-        else:
-            merged.append((lo, hi))
-    return merged
 
 
 def dump(path, obj):
@@ -311,10 +298,26 @@ def fit_log_features(runs, windows, services, cfg, adapter):
     return model
 
 
+def read_calls(path, ids, shift, audit):
+    calls = []
+    span_path = Path(path) / 'spans.json'
+    if span_path.exists():
+        with span_path.open('rb') as stream:
+            seen_traces = set()
+            for trace in ijson.items(stream, 'item'):
+                if trace['traceID'] in seen_traces:
+                    audit['duplicate_trace'] += 1
+                    continue
+                seen_traces.add(trace['traceID'])
+                calls.extend(calls_from_trace(trace, ids, shift, audit))
+    calls.sort(key=lambda c: c[0])
+    return calls
+
+
 def read_run(run, services, cfg, adapter, log_model=None):
     ids = {s: i for i, s in enumerate(services)}
     path = Path(run['path'])
-    metrics, calls = {}, []
+    metrics = {}
     audit = Counter()
     for f in (path / 'metrics').glob('*.csv'):
         rows = []
@@ -330,17 +333,7 @@ def read_run(run, services, cfg, adapter, log_model=None):
             logs[node] = [(ts, level, log_model.category(tokens)) for ts, level, tokens in rows]
         audit['log_unknown_templates'] = sum(row[2] == 0 for rows in logs.values() for row in rows)
         audit['log_template_events'] = sum(map(len, logs.values()))
-    span_path = path / 'spans.json'
-    if span_path.exists():
-        with span_path.open('rb') as stream:
-            seen_traces = set()
-            for trace in ijson.items(stream, 'item'):
-                if trace['traceID'] in seen_traces:
-                    audit['duplicate_trace'] += 1
-                    continue
-                seen_traces.add(trace['traceID'])
-                calls.extend(calls_from_trace(trace, ids, cfg['trace_shift_seconds'], audit))
-    calls.sort(key=lambda c: c[0])
+    calls = read_calls(path, ids, cfg['trace_shift_seconds'], audit)
     bounds = [run['meta']['start'], run['meta']['end']]
     audit = dict(audit)
     audit['bounds'] = bounds
@@ -448,8 +441,14 @@ def matched_windows(runs, services, cfg, source_meta, source_rows):
     return windows, segments, dropped
 
 
-def preprocess(cfg, out, limit=0, eadro_window_cache=None):
+def preprocess(cfg, out, limit=0, eadro_window_cache=None, split_policy=None):
     cfg = protocol_config(cfg, cfg.get('protocol', 'run'))
+    if split_policy is not None:
+        if split_policy != 'upstream-random' or cfg['protocol'] != 'eadro':
+            raise ValueError('upstream-random requires --protocol eadro')
+        if eadro_window_cache is not None or cfg.get('development_fold') is not None:
+            raise ValueError('Choose either upstream-random, a source cache, or a development fold')
+        cfg['split_strategy'] = MATCHED_EADRO_SPLIT
     source_meta = None
     if eadro_window_cache is not None:
         source = Path(eadro_window_cache)
@@ -489,6 +488,10 @@ def preprocess(cfg, out, limit=0, eadro_window_cache=None):
                  if normalization == 'service-zscore' else None)
     if source_meta is not None:
         windows, segments, dropped = matched_windows(runs, services, cfg, source_meta, source_rows)
+    elif split_policy == 'upstream-random':
+        segments = {r['name']: [(None, r['meta']['start'], r['meta']['end'])] for r in runs}
+        windows, dropped = plan_windows(runs, segments, services, cfg, limit)
+        discarded = upstream_split(windows, cfg.get('seed', 42), .3)
     else:
         segments = split_segments(runs, cfg['protocol'], cfg.get('development_fold'))
         windows, dropped = plan_windows(runs, segments, services, cfg, limit)
@@ -542,6 +545,9 @@ def preprocess(cfg, out, limit=0, eadro_window_cache=None):
         if source_meta['split_policy'] == 'run-temporal':
             meta['requested_test_ratio'] = source_meta['requested_test_ratio']
             meta['validation_fraction_of_training_pool'] = source_meta['validation_fraction_of_training_pool']
+    elif split_policy == 'upstream-random':
+        meta['source_windows'] = window_identity(manifest)
+        meta['split_audit'] = dict(audit_split(windows), discarded_by_rounding=discarded)
     dump(out/'manifest.json', manifest)
     dump(out/'metadata.json', meta)
     dump(out/'audit.json',dict(runs=audits, segments=segments, dropped=dict(dropped), summary=summary))

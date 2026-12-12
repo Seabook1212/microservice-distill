@@ -2,7 +2,6 @@
 
 import json
 import math
-from bisect import bisect_left
 from collections import Counter
 from pathlib import Path
 
@@ -15,34 +14,13 @@ from teacher.data import (MATCHED_WINDOW_POLICIES, METRICS, SNAdapter, TTAdapter
                           dump, interval_rows, plan_windows, protocol_config, read_logs, read_run,
                           run_temporal_segments, split_segments, train_intervals, window_identity)
 from teacher.log_features import Drain
+from teacher.window_splits import audit_split, upstream_split
 
 from .hawkes import backend_for
 from .topology import static_edges
 
 
 SPLIT_POLICIES = ('upstream-random', 'chronological', 'run-temporal')
-
-
-def upstream_split(windows, seed, test_ratio):
-    """Shuffle all retained windows, then reserve validation inside the training pool."""
-    if not 0 < test_ratio < 1:
-        raise ValueError('test_ratio must be between 0 and 1')
-    rows = [row for group in windows.values() for row in group]
-    indices = np.arange(len(rows))
-    np.random.RandomState(seed).shuffle(indices)
-    # Match upstream's two floors, which can leave one window unused.
-    pool = int((1 - test_ratio) * len(rows))
-    test = int(test_ratio * len(rows))
-    val = max(1, int(pool * .1))
-    if pool <= val or not test:
-        raise ValueError('Too few windows for the random split; increase --limit-per-group')
-    split = {i: ('train' if j < pool - val else 'val' if j < pool else 'test')
-             for j, i in enumerate(indices[:pool + test])}
-    offset = 0
-    for run, group in windows.items():
-        windows[run] = [dict(row, split=split[i]) for i, row in enumerate(group, offset) if i in split]
-        offset += len(group)
-    return len(rows) - pool - test
 
 
 def plan_eadro_windows(runs, services, cfg, limit, policy, test_ratio):
@@ -55,26 +33,6 @@ def plan_eadro_windows(runs, services, cfg, limit, policy, test_ratio):
                 else split_segments(runs, 'eadro', cfg.get('development_fold')))
     windows, _ = plan_windows(runs, segments, services, cfg, limit)
     return windows, 0
-
-
-def audit_split(windows, include_validation=False):
-    events = {split: set() for split in ('train', 'val', 'test')}
-    overlapping = 0
-    for rows in windows.values():
-        spans = train_intervals(rows)
-        starts = [lo for lo, _ in spans]
-        for row in rows:
-            split = row['split']
-            events[split].update(row['event_ids'])
-            if split == 'test':
-                i = bisect_left(starts, row['end']) - 1
-                overlapping += int(i >= 0 and spans[i][1] > row['start'])
-    report = dict(test_windows_overlapping_train=overlapping,
-                  test_events_shared_with_train=len(events['test'] & events['train']))
-    if include_validation:
-        report.update(validation_events_shared_with_train=len(events['val'] & events['train']),
-                      test_events_shared_with_validation=len(events['test'] & events['val']))
-    return report
 
 
 def telemetry_series(run, metrics, calls, nodes):

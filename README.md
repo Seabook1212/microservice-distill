@@ -165,6 +165,10 @@ See the [independent Eadro reproduction](eadro/README.md) for preprocessing, tra
 
 See the [MODIFy reproduction](modify/README.md) for the TT and SN commands. It reuses the Eadro modality cache and the common validation/test evaluation protocol, with trace diffusion, separate Transformer encoders, adaptive convolutional fusion, and graph attention.
 
+## ART baseline
+
+See the [ART reproduction](art/README.md) for the TT and SN commands. It defaults to the original `upstream-random` comparison protocol and provides normal-only forecasting, deviation-based detection, service ranking and failure triage.
+
 ## TVDiag baseline
 
 See the [TVDiag TT/SN adaptation](tvdiag/README.md) for Jaeger instance graphs, supervised FastText alert embeddings, and fault type classification on known incidents. It supports event-level runs, matched Teacher window manifests, and a shared-feature control.
