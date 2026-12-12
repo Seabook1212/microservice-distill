@@ -49,6 +49,8 @@ def assert_cache(ds, state):
 def train(args):
     from .distill import objective
     cfg = json.loads(Path(args.config).read_text())
+    if args.min_validation_f1 is not None:
+        cfg['min_validation_f1'] = args.min_validation_f1
     weights = {k: float(cfg.get(k, 0 if k != 'lambda_loc' else 1))
                for k in ('lambda_loc', 'lambda_repr', 'lambda_rel', 'lambda_logits', 'lambda_context')}
     if any(not np.isfinite(v) or v < 0 for v in weights.values()):
@@ -100,7 +102,8 @@ def train(args):
     epochs = args.epochs if args.epochs is not None else cfg.get('epochs', 20)
     if batch_size < 1 or epochs < 1:
         raise ValueError('Batch size and epoch count must be positive')
-    loader = DataLoader(ds, batch_size=batch_size, shuffle=True)
+    loader = DataLoader(ds, batch_size=batch_size, shuffle=True,
+                        generator=torch.Generator().manual_seed(seed))
     out = Path(args.output); out.mkdir(parents=True, exist_ok=True)
     history = []; best = (-1., -1., -1.); updates = 0
     for epoch in range(epochs):
@@ -158,6 +161,11 @@ def evaluate(args):
                   event_recall=len(detected)/len(events) if events else None,
                   forward_seconds=elapsed, checkpoint_epoch=state['epoch'],
                   smoke_limit_per_group=ds.meta['smoke_limit_per_group'], protocol=ds.meta['config'].get('protocol', 'run'),
+                  split_strategy=ds.meta['config'].get('split_strategy'),
+                  kpi_normalization=ds.meta['config'].get('kpi_normalization', 'global-log1p'),
+                  source_windows=ds.meta.get('source_windows'),
+                  source_manifest_sha256=ds.export_meta['source_manifest_sha256'],
+                  min_validation_f1=state['config'].get('min_validation_f1'),
                   context_localization=state['model_config'].get('context_localization', False),
                   lambda_context=state['config'].get('lambda_context', 0))
     for row in rows:
@@ -204,6 +212,7 @@ def main():
     p.add_argument('--config'); p.add_argument('--cache'); p.add_argument('--nodes')
     p.add_argument('--output', required=True); p.add_argument('--checkpoint'); p.add_argument('--teacher-checkpoint')
     p.add_argument('--epochs', type=int); p.add_argument('--batch-size', type=int)
+    p.add_argument('--min-validation-f1', type=float, help='Prefer gated MRR among epochs meeting this validation F1 floor')
     p.add_argument('--context-localization', action='store_true', help='Use each window’s pooled context for per-service ranking')
     p.add_argument('--device', default='auto', choices=['auto','cpu','cuda'])
     p.add_argument('--split', default='test', choices=['train','val','test'])
@@ -223,6 +232,8 @@ def main():
         p.error('--batch-size must be positive')
     if args.epochs is not None and args.epochs < 1:
         p.error('--epochs must be positive')
+    if args.min_validation_f1 is not None and not 0 <= args.min_validation_f1 <= 1:
+        p.error('--min-validation-f1 must be between 0 and 1')
     if args.command == 'export-nodes': export_nodes(args.cache, args.output)
     elif args.command == 'train': train(args)
     elif args.command == 'evaluate': evaluate(args)
