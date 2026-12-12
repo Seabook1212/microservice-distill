@@ -75,9 +75,10 @@ class AdaptiveFusion(nn.Module):
 
 class MODIFy(nn.Module):
     def __init__(self, services, steps, log_dim, edge_index, graph_hidden=128,
-                 noise_steps=100):
+                 noise_steps=100, input_clip=None):
         super().__init__()
         self.services = services
+        self.input_clip = input_clip
         self.trace_diffusion = TraceDiffusion(noise_steps)
         self.trace_encoder = TemporalEncoder(2, steps)
         self.metric_encoder = TemporalEncoder(7, steps)
@@ -90,6 +91,9 @@ class MODIFy(nn.Module):
         self.register_buffer('edge_index', torch.as_tensor(edge_index, dtype=torch.long))
 
     def forward(self, metrics, traces, logs):
+        if self.input_clip is not None:
+            metrics = metrics.clamp(-self.input_clip, self.input_clip)
+            traces = traces.clamp(-self.input_clip, self.input_clip)
         batch_size = metrics.size(0)
         trace = self.trace_encoder(self.trace_diffusion(traces.flatten(0, 1)))
         kpi = self.metric_encoder(metrics.flatten(0, 1))

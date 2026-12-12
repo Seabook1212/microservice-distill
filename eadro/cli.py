@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import math
 import random
 import time
 from pathlib import Path
@@ -80,13 +81,19 @@ def train(args, device, *, model_class=Eadro, model_name='eadro', model_options=
     for epoch in range(1, args.epochs + 1):
         model.train()
         total = 0.
-        for kpi, traces, logs, y, target in loader:
+        for batch_index, (kpi, traces, logs, y, target) in enumerate(loader, 1):
             optimizer.zero_grad(set_to_none=True)
             det, loc = model(kpi.to(device), traces.to(device), logs.to(device))
             loss = joint_loss(det, loc, y.to(device), target.to(device), args.alpha)
             if not torch.isfinite(loss):
-                raise ValueError(f'Nonfinite {model_name} loss')
+                raise ValueError(f'Nonfinite {model_name} loss at epoch {epoch}, batch {batch_index}')
             loss.backward()
+            if model_name == 'modify':
+                try:
+                    torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0, error_if_nonfinite=True)
+                except RuntimeError as exc:
+                    raise RuntimeError(f'MODIFy gradient clipping failed at epoch {epoch}, '
+                                       f'batch {batch_index}: {exc}') from exc
             optimizer.step()
             total += float(loss.detach()) * len(y)
         rows, _ = predict(model, val, device)
@@ -108,7 +115,7 @@ def train(args, device, *, model_class=Eadro, model_name='eadro', model_options=
         print(json.dumps(record), flush=True)
     dump(out / 'history.json', history)
     dump(out / 'training.json', dict(seconds=time.perf_counter() - started, device=str(device),
-                                     epochs=len(history), train_windows=len(train_data),
+                                     epochs=len(history), lr=args.lr, train_windows=len(train_data),
                                      validation_windows=len(validation_data),
                                      parameters=sum(p.numel() for p in model.parameters())))
 
@@ -200,6 +207,8 @@ def main(*, model_class=Eadro, model_name='eadro'):
         fit.add_argument('--temporal-attention', choices=('public', 'dot-product'), default='public')
     else:
         fit.add_argument('--noise-steps', type=int, default=100)
+        fit.add_argument('--input-clip', type=float, default=20.,
+                         help='Maximum absolute normalized KPI and trace input')
     fit.add_argument('--min-validation-f1', type=float)
     fit.add_argument('--threshold-policy', choices=('validation-f1', 'argmax'), default='validation-f1')
     test.add_argument('--checkpoint', required=True)
@@ -237,7 +246,10 @@ def main(*, model_class=Eadro, model_name='eadro'):
         else:
             if args.noise_steps < 1:
                 parser.error('--noise-steps must be positive')
-            options = dict(graph_hidden=args.graph_hidden, noise_steps=args.noise_steps)
+            if not math.isfinite(args.input_clip) or args.input_clip <= 0:
+                parser.error('--input-clip must be positive and finite')
+            options = dict(graph_hidden=args.graph_hidden, noise_steps=args.noise_steps,
+                           input_clip=args.input_clip)
         train(args, device, model_class=model_class, model_name=model_name, model_options=options)
     else:
         evaluate(args, device, model_class=model_class, model_name=model_name)
