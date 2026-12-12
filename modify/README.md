@@ -23,6 +23,20 @@ For local data, pass `--data-root '/path/to/TT Dataset'` or the SN equivalent at
 
 Fresh MODIFy preprocessing defaults to the project's chronological Eadro protocol: 10-second windows, one-second slices and stride, held-out fault runs, and disjoint normal time blocks. Choose the same cache, validation policy, seed, epochs, and batch size when comparing experiments. For an Eadro upstream-random comparison starting from raw data, explicitly pass `--split-policy upstream-random` and match its test ratio and seed.
 
+## Compare with a completed Teacher run
+
+Pass the original Eadro modality cache and the Teacher run directory. The script verifies the
+window manifests and test report, reuses the Teacher's validation F1 floor, and writes a new
+`comparison.csv` with detection, localization, and timing metrics.
+
+```bash
+DEVICE=cuda EPOCHS=20 BATCH_SIZE=16 bash scripts/compare_modify_teacher.sh \
+  artifacts/sn-models.5QkYdm/eadro/cache artifacts/sn-models.5QkYdm/teacher
+```
+
+Matching windows controls test membership and labels. MODIFy uses Eadro modality features
+and a fixed graph, while Teacher uses its own features and graph construction.
+
 ## Model and evaluation
 
 - **Input.** Reuse Eadro's seven KPI channels with training-only per-service z-scores, per-second mean callee latency, and per-window Drain-template Hawkes baseline features. Fresh cache builds keep up to 32 learned templates plus an unknown channel by default. `--max-templates` sets the cap when rebuilding features for both models. The public MODIFy trace builder allocates two channels but fills only channel zero with latency, so the model appends the second zero channel. The SciPy Hawkes estimator is the default. An existing Tick installation can be selected at preprocessing with `--hawkes-backend tick`.
