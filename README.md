@@ -148,6 +148,10 @@ The same training and evaluation commands support GRU, MambaSL and a temporal Tr
 
 See the [independent Eadro reproduction](eadro/README.md) for preprocessing, training and evaluation commands. The baseline can match an existing Teacher window manifest while rebuilding Eadro's own modality inputs and fixed service graph.
 
+## MODIFy baseline
+
+See the [MODIFy reproduction](modify/README.md) for the TT and SN commands. It reuses the Eadro modality cache and the common validation/test evaluation protocol, with trace diffusion, separate Transformer encoders, adaptive convolutional fusion, and graph attention.
+
 ## TVDiag baseline
 
 See the [TVDiag TT/SN adaptation](tvdiag/README.md) for Jaeger instance graphs, supervised FastText alert embeddings, and fault type classification on known incidents. It supports event-level runs, matched Teacher window manifests, and a shared-feature control.

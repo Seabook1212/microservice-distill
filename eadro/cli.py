@@ -53,17 +53,19 @@ def report_metrics(rows, threshold):
     return report
 
 
-def train(args, device):
+def train(args, device, *, model_class=Eadro, model_name='eadro', model_options=None):
     torch.manual_seed(args.seed)
     random.seed(args.seed)
     np.random.seed(args.seed)
     train_data = Windows(args.cache, 'train')
     validation_data = Windows(args.cache, 'val')
     meta = train_data.meta
+    if model_options is None:
+        model_options = dict(kernel=args.kernel_size, graph_hidden=args.graph_hidden,
+                             attention=args.temporal_attention)
     model_config = dict(services=len(meta['services']), steps=meta['steps'], log_dim=meta['log_dim'],
-                        edge_index=meta['edge_index'], kernel=args.kernel_size,
-                        graph_hidden=args.graph_hidden, attention=args.temporal_attention)
-    model = Eadro(**model_config).to(device)
+                        edge_index=meta['edge_index'], **model_options)
+    model = model_class(**model_config).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
     loader = DataLoader(train_data, batch_size=args.batch_size, shuffle=True,
                         generator=torch.Generator().manual_seed(args.seed))
@@ -71,7 +73,7 @@ def train(args, device):
     out = Path(args.output)
     out.mkdir(parents=True, exist_ok=True)
     if (out / 'best.pt').exists():
-        raise FileExistsError('Use a fresh Eadro model directory')
+        raise FileExistsError(f'Use a fresh {model_name} model directory')
     history = []
     best = None
     started = time.perf_counter()
@@ -83,7 +85,7 @@ def train(args, device):
             det, loc = model(kpi.to(device), traces.to(device), logs.to(device))
             loss = joint_loss(det, loc, y.to(device), target.to(device), args.alpha)
             if not torch.isfinite(loss):
-                raise ValueError('Nonfinite Eadro loss')
+                raise ValueError(f'Nonfinite {model_name} loss')
             loss.backward()
             optimizer.step()
             total += float(loss.detach()) * len(y)
@@ -94,10 +96,13 @@ def train(args, device):
         score = checkpoint_score(report, args.min_validation_f1)
         if best is None or score > best:
             best = score
-            torch.save(dict(model=model.state_dict(), model_config=model_config, metadata=meta,
-                            threshold=threshold, threshold_policy=args.threshold_policy,
-                            epoch=epoch, validation=report, seed=args.seed, lr=args.lr,
-                            alpha=args.alpha, batch_size=args.batch_size), out / 'best.pt')
+            state = dict(model=model.state_dict(), model_config=model_config, metadata=meta,
+                         threshold=threshold, threshold_policy=args.threshold_policy,
+                         epoch=epoch, validation=report, seed=args.seed, lr=args.lr,
+                         alpha=args.alpha, batch_size=args.batch_size)
+            if model_name != 'eadro':
+                state['model_name'] = model_name
+            torch.save(state, out / 'best.pt')
         record = dict(epoch=epoch, loss=total / len(train_data), validation=report)
         history.append(record)
         print(json.dumps(record), flush=True)
@@ -108,13 +113,15 @@ def train(args, device):
                                      parameters=sum(p.numel() for p in model.parameters())))
 
 
-def evaluate(args, device):
+def evaluate(args, device, *, model_class=Eadro, model_name='eadro'):
     started = time.perf_counter()
     state = torch.load(args.checkpoint, map_location=device, weights_only=True)
+    if state.get('model_name', 'eadro') != model_name:
+        raise ValueError(f'Expected a {model_name} checkpoint')
     ds = Windows(args.cache, args.split)
     if ds.meta != state['metadata']:
         raise ValueError('Checkpoint and Eadro cache metadata differ')
-    model = Eadro(**state['model_config']).to(device)
+    model = model_class(**state['model_config']).to(device)
     model.load_state_dict(state['model'])
     batch_size = args.batch_size or state['batch_size']
     rows, forward = predict(model, DataLoader(ds, batch_size=batch_size), device)
@@ -123,7 +130,7 @@ def evaluate(args, device):
     services = ds.meta['services']
     valid = [r['target'] for r in ds.rows if r['y'] == 1 and r['target'] >= 0]
     unseen = set(valid) - ds.train_targets
-    report.update(model='eadro', device=str(device), batch_size=batch_size, seed=state['seed'],
+    report.update(model=model_name, device=str(device), batch_size=batch_size, seed=state['seed'],
                   epoch=state['epoch'], threshold_policy=state['threshold_policy'],
                   source_windows=ds.meta['source_windows'], hawkes_backend=ds.meta['hawkes_backend'],
                   split_policy=ds.meta.get('split_policy', 'chronological'),
@@ -158,16 +165,18 @@ def evaluate(args, device):
     print(json.dumps(report, indent=2))
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(*, model_class=Eadro, model_name='eadro'):
+    eadro = model_name == 'eadro'
+    parser = argparse.ArgumentParser(description=f'Preprocess, train and evaluate {model_name}.')
     commands = parser.add_subparsers(dest='command', required=True)
     prep = commands.add_parser('preprocess')
     prep.add_argument('--config', required=True)
     prep.add_argument('--data-root')
     prep.add_argument('--cache', required=True)
     prep.add_argument('--window-cache', help='Match the exact windows of an existing Teacher cache')
-    prep.add_argument('--split-policy', choices=SPLIT_POLICIES,
-                      help='Defaults to upstream-random, or chronological with --window-cache')
+    split_help = ('Defaults to upstream-random, or chronological with --window-cache'
+                  if eadro else 'Defaults to chronological')
+    prep.add_argument('--split-policy', choices=SPLIT_POLICIES, help=split_help)
     prep.add_argument('--test-ratio', type=float, default=.3,
                       help='Test fraction for upstream-random (default: 0.30)')
     prep.add_argument('--limit-per-group', type=int, default=0)
@@ -180,14 +189,17 @@ def main():
         command.add_argument('--output', required=True)
         command.add_argument('--device', choices=('auto', 'cpu', 'cuda'), default='auto')
         command.add_argument('--threads', type=int, default=2)
-    fit.add_argument('--epochs', type=int, default=50)
-    fit.add_argument('--batch-size', type=int, default=256)
+    fit.add_argument('--epochs', type=int, default=50 if eadro else 20)
+    fit.add_argument('--batch-size', type=int, default=256 if eadro else 16)
     fit.add_argument('--seed', type=int, default=42)
     fit.add_argument('--lr', type=float, default=.001)
     fit.add_argument('--alpha', type=float, default=.5)
-    fit.add_argument('--kernel-size', type=int, default=3)
     fit.add_argument('--graph-hidden', type=int, default=128)
-    fit.add_argument('--temporal-attention', choices=('public', 'dot-product'), default='public')
+    if eadro:
+        fit.add_argument('--kernel-size', type=int, default=3)
+        fit.add_argument('--temporal-attention', choices=('public', 'dot-product'), default='public')
+    else:
+        fit.add_argument('--noise-steps', type=int, default=100)
     fit.add_argument('--min-validation-f1', type=float)
     fit.add_argument('--threshold-policy', choices=('validation-f1', 'argmax'), default='validation-f1')
     test.add_argument('--checkpoint', required=True)
@@ -205,21 +217,30 @@ def main():
         cfg = json.loads(Path(args.config).read_text())
         if args.data_root:
             cfg['data_root'] = args.data_root
+        policy = args.split_policy or (None if eadro else 'chronological')
         preprocess(cfg, args.cache, args.limit_per_group, args.max_templates,
-                   args.hawkes_backend, args.window_cache, args.split_policy, args.test_ratio)
+                   args.hawkes_backend, args.window_cache, policy, args.test_ratio)
         return
     if args.threads < 1 or (args.batch_size is not None and args.batch_size < 1):
         parser.error('Thread count and batch size must be positive')
     torch.set_num_threads(args.threads)
     device = device_for(args.device)
     if args.command == 'train':
-        if min(args.epochs, args.kernel_size, args.graph_hidden) < 1 or args.lr <= 0 or not 0 <= args.alpha <= 1:
-            parser.error('Check epochs, kernel size, graph width, learning rate and alpha')
+        if min(args.epochs, args.graph_hidden) < 1 or args.lr <= 0 or not 0 <= args.alpha <= 1:
+            parser.error('Check epochs, graph width, learning rate and alpha')
         if args.min_validation_f1 is not None and not 0 <= args.min_validation_f1 <= 1:
             parser.error('--min-validation-f1 must be between 0 and 1')
-        train(args, device)
+        options = None
+        if eadro:
+            if args.kernel_size < 1:
+                parser.error('--kernel-size must be positive')
+        else:
+            if args.noise_steps < 1:
+                parser.error('--noise-steps must be positive')
+            options = dict(graph_hidden=args.graph_hidden, noise_steps=args.noise_steps)
+        train(args, device, model_class=model_class, model_name=model_name, model_options=options)
     else:
-        evaluate(args, device)
+        evaluate(args, device, model_class=model_class, model_name=model_name)
 
 
 if __name__ == '__main__':
