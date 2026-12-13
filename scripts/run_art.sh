@@ -34,11 +34,12 @@ import json
 import sys
 from pathlib import Path
 
-from teacher.data import MATCHED_EADRO_SPLIT
+from teacher.data import MATCHED_WINDOW_POLICIES
 
 cfg = json.loads((Path(sys.argv[1]) / 'metadata.json').read_text())['config']
-if cfg['app'] != sys.argv[2].upper() or cfg.get('split_strategy') != MATCHED_EADRO_SPLIT:
-    sys.exit('ART comparison requires an upstream-random Teacher cache for the selected app.')
+if (cfg['app'] != sys.argv[2].upper()
+        or cfg.get('split_strategy') not in MATCHED_WINDOW_POLICIES.values()):
+    sys.exit('ART comparison requires an upstream-random or run-temporal Teacher cache for the selected app.')
 PY
 time "$python_bin" -m art.cli prepare --cache "$cache" --output "$out/graphs" \
   ${raw_args[@]+"${raw_args[@]}"}

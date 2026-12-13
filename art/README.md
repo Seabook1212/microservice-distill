@@ -11,7 +11,7 @@ DEVICE=cuda EPOCHS=20 BATCH_SIZE=16 bash scripts/run_art.sh sn
 
 By default the runner rebuilds the original `upstream-random` 10-second, one-second-stride window split from raw data using the existing app configuration. It logs the digest of the matched windows in `evaluation.json`. Window overlap and shared fault events are recorded in `split_audit`. Compare the digest to the previous models' `source_windows` before putting their results in the same table.
 
-To reuse the features and exact windows used by a previous Teacher run, pass its cache directory:
+To reuse the features and exact windows from an upstream-random or run-temporal Teacher run, pass its cache directory:
 
 ```bash
 CACHE_DIR=/path/to/teacher/cache DEVICE=cuda bash scripts/run_art.sh tt

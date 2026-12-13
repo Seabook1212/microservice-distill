@@ -1,0 +1,895 @@
+RE2-OB comparison outputs in artifacts/re2ob-comparison.OO1AHh
+reading re2ob_productcatalogservice_cpu_1
+reading re2ob_productcatalogservice_loss_1
+reading re2ob_recommendationservice_cpu_1
+reading re2ob_recommendationservice_loss_1
+reading re2ob_emailservice_cpu_1
+reading re2ob_emailservice_loss_1
+reading re2ob_checkoutservice_cpu_1
+reading re2ob_productcatalogservice_mem_1
+reading re2ob_productcatalogservice_disk_1
+reading re2ob_recommendationservice_disk_1
+reading re2ob_emailservice_disk_1
+reading re2ob_checkoutservice_disk_1
+reading re2ob_checkoutservice_loss_1
+reading re2ob_currencyservice_disk_1
+reading re2ob_currencyservice_loss_1
+reading re2ob_productcatalogservice_socket_1
+reading re2ob_productcatalogservice_delay_1
+reading re2ob_recommendationservice_socket_1
+reading re2ob_recommendationservice_delay_1
+reading re2ob_recommendationservice_mem_1
+reading re2ob_checkoutservice_mem_1
+reading re2ob_currencyservice_mem_1
+reading re2ob_emailservice_mem_1
+reading re2ob_currencyservice_socket_1
+reading re2ob_productcatalogservice_cpu_2
+reading re2ob_productcatalogservice_cpu_3
+reading re2ob_productcatalogservice_mem_2
+reading re2ob_productcatalogservice_mem_3
+reading re2ob_productcatalogservice_disk_2
+reading re2ob_productcatalogservice_socket_2
+reading re2ob_productcatalogservice_socket_3
+reading re2ob_productcatalogservice_delay_2
+reading re2ob_productcatalogservice_delay_3
+reading re2ob_productcatalogservice_loss_2
+reading re2ob_recommendationservice_cpu_2
+reading re2ob_recommendationservice_cpu_3
+reading re2ob_recommendationservice_mem_2
+reading re2ob_recommendationservice_mem_3
+reading re2ob_recommendationservice_disk_2
+reading re2ob_recommendationservice_disk_3
+reading re2ob_recommendationservice_socket_2
+reading re2ob_recommendationservice_socket_3
+reading re2ob_recommendationservice_delay_2
+reading re2ob_recommendationservice_delay_3
+reading re2ob_recommendationservice_loss_2
+reading re2ob_emailservice_cpu_2
+reading re2ob_emailservice_cpu_3
+reading re2ob_emailservice_mem_2
+reading re2ob_emailservice_mem_3
+reading re2ob_emailservice_disk_2
+reading re2ob_checkoutservice_cpu_3
+reading re2ob_checkoutservice_mem_2
+reading re2ob_checkoutservice_mem_3
+reading re2ob_checkoutservice_socket_1
+reading re2ob_checkoutservice_socket_2
+reading re2ob_checkoutservice_socket_3
+reading re2ob_checkoutservice_delay_1
+reading re2ob_checkoutservice_delay_2
+reading re2ob_checkoutservice_delay_3
+reading re2ob_checkoutservice_loss_2
+reading re2ob_currencyservice_cpu_1
+reading re2ob_currencyservice_cpu_2
+reading re2ob_currencyservice_cpu_3
+reading re2ob_currencyservice_mem_3
+reading re2ob_currencyservice_disk_2
+reading re2ob_currencyservice_disk_3
+reading re2ob_currencyservice_socket_2
+reading re2ob_currencyservice_socket_3
+reading re2ob_currencyservice_delay_1
+reading re2ob_currencyservice_delay_2
+reading re2ob_currencyservice_delay_3
+reading re2ob_currencyservice_loss_2
+reading re2ob_currencyservice_loss_3
+reading re2ob_productcatalogservice_loss_3
+reading re2ob_emailservice_disk_3
+reading re2ob_emailservice_socket_1
+reading re2ob_emailservice_socket_2
+reading re2ob_emailservice_socket_3
+reading re2ob_emailservice_delay_1
+reading re2ob_emailservice_delay_2
+reading re2ob_emailservice_delay_3
+reading re2ob_emailservice_loss_2
+reading re2ob_emailservice_loss_3
+reading re2ob_currencyservice_mem_2
+reading re2ob_recommendationservice_loss_3
+reading re2ob_checkoutservice_disk_2
+reading re2ob_checkoutservice_disk_3
+reading re2ob_productcatalogservice_disk_3
+reading re2ob_checkoutservice_cpu_2
+reading re2ob_checkoutservice_loss_3
+{"train": {"windows": 10230, "positive": 5130, "negative": 5100, "events": 30, "localization": 5130, "root_causes": {"recommendationservice": 1026, "emailservice": 1026, "checkoutservice": 1026, "productcatalogservice": 1026, "currencyservice": 1026}, "statuses": {"pre_injection": 5100, "post_injection": 5130}, "coverage": [0.9999200214039196, 1.0, 0.6174531260019174, 1.0, 0.9090909361839294, 0.14552031002550925, 0.9090909361839294, 0.9090909361839294, 0.630514527025577, 7.997866982151686e-06, 7.997866982151686e-06, 7.997866982151686e-06, 0.3585923708997164, 0.3585923708997164, 0.3585923708997164, 0.21297698423042458, 0.21297698423042458, 0.21297698423042458]}, "val": {"windows": 10230, "positive": 5130, "negative": 5100, "events": 30, "localization": 5130, "root_causes": {"recommendationservice": 1026, "emailservice": 1026, "checkoutservice": 1026, "productcatalogservice": 1026, "currencyservice": 1026}, "statuses": {"pre_injection": 5100, "post_injection": 5130}, "coverage": [0.9999058029868386, 1.0, 0.579880036234506, 1.0, 0.9090909361839294, 0.1454545497894287, 0.9090909361839294, 0.9090909361839294, 0.6320181248725947, 0.0, 0.0, 0.0, 0.36550608284358127, 0.36550608284358127, 0.36550608284358127, 0.21625433256922477, 0.21625433256922477, 0.21625433256922477]}, "test": {"windows": 10230, "positive": 5130, "negative": 5100, "events": 30, "localization": 5130, "root_causes": {"productcatalogservice": 1026, "recommendationservice": 1026, "emailservice": 1026, "currencyservice": 1026, "checkoutservice": 1026}, "statuses": {"pre_injection": 5100, "post_injection": 5130}, "coverage": [0.9998764775016091, 1.0, 0.5994268224473573, 1.0, 0.9090909361839294, 0.1621123304173627, 0.9090909361839294, 0.9090909361839294, 0.6318004062109767, 0.0, 0.0, 0.0, 0.3572673909812219, 0.3572673909812219, 0.3572673909812219, 0.21259397531487229, 0.21259397531487229, 0.21259397531487229]}}
+
+real	5m23.474s
+user	5m20.003s
+sys	0m5.512s
+{"validated_windows": 30690, "independent_events": 90, "protocol": "re2ob", "shared_events": 0, "split_strategy": "re2ob_case_stratified_v1", "overlapping_telemetry": false, "kpi_normalization": "service-zscore", "source_windows": "d235a7b620fb987f521e82e6719c95119d374cb1b9bd24529384c057b2e96102", "splits_disjoint": true}
+
+real	0m36.998s
+user	0m36.949s
+sys	0m3.037s
+{"split_policy": "case-stratified", "counts": {"test": 10230, "val": 10230, "train": 10230}, "split_audit": {"test_windows_overlapping_train": 0, "test_events_shared_with_train": 0, "validation_events_shared_with_train": 0, "test_events_shared_with_validation": 0, "discarded_by_rounding": 0}}
+Fitting training-only log vocabulary and per-service normalization
+Building Eadro features for re2ob_productcatalogservice_cpu_1
+Building Eadro features for re2ob_productcatalogservice_loss_1
+Building Eadro features for re2ob_recommendationservice_cpu_1
+Building Eadro features for re2ob_recommendationservice_loss_1
+Building Eadro features for re2ob_emailservice_cpu_1
+Building Eadro features for re2ob_emailservice_loss_1
+Building Eadro features for re2ob_checkoutservice_cpu_1
+Building Eadro features for re2ob_productcatalogservice_mem_1
+Building Eadro features for re2ob_productcatalogservice_disk_1
+Building Eadro features for re2ob_recommendationservice_disk_1
+Building Eadro features for re2ob_emailservice_disk_1
+Building Eadro features for re2ob_checkoutservice_disk_1
+Building Eadro features for re2ob_checkoutservice_loss_1
+Building Eadro features for re2ob_currencyservice_disk_1
+Building Eadro features for re2ob_currencyservice_loss_1
+Building Eadro features for re2ob_productcatalogservice_socket_1
+Building Eadro features for re2ob_productcatalogservice_delay_1
+Building Eadro features for re2ob_recommendationservice_socket_1
+Building Eadro features for re2ob_recommendationservice_delay_1
+Building Eadro features for re2ob_recommendationservice_mem_1
+Building Eadro features for re2ob_checkoutservice_mem_1
+Building Eadro features for re2ob_currencyservice_mem_1
+Building Eadro features for re2ob_emailservice_mem_1
+Building Eadro features for re2ob_currencyservice_socket_1
+Building Eadro features for re2ob_productcatalogservice_cpu_2
+Building Eadro features for re2ob_productcatalogservice_cpu_3
+Building Eadro features for re2ob_productcatalogservice_mem_2
+Building Eadro features for re2ob_productcatalogservice_mem_3
+Building Eadro features for re2ob_productcatalogservice_disk_2
+Building Eadro features for re2ob_productcatalogservice_socket_2
+Building Eadro features for re2ob_productcatalogservice_socket_3
+Building Eadro features for re2ob_productcatalogservice_delay_2
+Building Eadro features for re2ob_productcatalogservice_delay_3
+Building Eadro features for re2ob_productcatalogservice_loss_2
+Building Eadro features for re2ob_recommendationservice_cpu_2
+Building Eadro features for re2ob_recommendationservice_cpu_3
+Building Eadro features for re2ob_recommendationservice_mem_2
+Building Eadro features for re2ob_recommendationservice_mem_3
+Building Eadro features for re2ob_recommendationservice_disk_2
+Building Eadro features for re2ob_recommendationservice_disk_3
+Building Eadro features for re2ob_recommendationservice_socket_2
+Building Eadro features for re2ob_recommendationservice_socket_3
+Building Eadro features for re2ob_recommendationservice_delay_2
+Building Eadro features for re2ob_recommendationservice_delay_3
+Building Eadro features for re2ob_recommendationservice_loss_2
+Building Eadro features for re2ob_emailservice_cpu_2
+Building Eadro features for re2ob_emailservice_cpu_3
+Building Eadro features for re2ob_emailservice_mem_2
+Building Eadro features for re2ob_emailservice_mem_3
+Building Eadro features for re2ob_emailservice_disk_2
+Building Eadro features for re2ob_checkoutservice_cpu_3
+Building Eadro features for re2ob_checkoutservice_mem_2
+Building Eadro features for re2ob_checkoutservice_mem_3
+Building Eadro features for re2ob_checkoutservice_socket_1
+Building Eadro features for re2ob_checkoutservice_socket_2
+Building Eadro features for re2ob_checkoutservice_socket_3
+Building Eadro features for re2ob_checkoutservice_delay_1
+Building Eadro features for re2ob_checkoutservice_delay_2
+Building Eadro features for re2ob_checkoutservice_delay_3
+Building Eadro features for re2ob_checkoutservice_loss_2
+Building Eadro features for re2ob_currencyservice_cpu_1
+Building Eadro features for re2ob_currencyservice_cpu_2
+Building Eadro features for re2ob_currencyservice_cpu_3
+Building Eadro features for re2ob_currencyservice_mem_3
+Building Eadro features for re2ob_currencyservice_disk_2
+Building Eadro features for re2ob_currencyservice_disk_3
+Building Eadro features for re2ob_currencyservice_socket_2
+Building Eadro features for re2ob_currencyservice_socket_3
+Building Eadro features for re2ob_currencyservice_delay_1
+Building Eadro features for re2ob_currencyservice_delay_2
+Building Eadro features for re2ob_currencyservice_delay_3
+Building Eadro features for re2ob_currencyservice_loss_2
+Building Eadro features for re2ob_currencyservice_loss_3
+Building Eadro features for re2ob_productcatalogservice_loss_3
+Building Eadro features for re2ob_emailservice_disk_3
+Building Eadro features for re2ob_emailservice_socket_1
+Building Eadro features for re2ob_emailservice_socket_2
+Building Eadro features for re2ob_emailservice_socket_3
+Building Eadro features for re2ob_emailservice_delay_1
+Building Eadro features for re2ob_emailservice_delay_2
+Building Eadro features for re2ob_emailservice_delay_3
+Building Eadro features for re2ob_emailservice_loss_2
+Building Eadro features for re2ob_emailservice_loss_3
+Building Eadro features for re2ob_currencyservice_mem_2
+Building Eadro features for re2ob_recommendationservice_loss_3
+Building Eadro features for re2ob_checkoutservice_disk_2
+Building Eadro features for re2ob_checkoutservice_disk_3
+Building Eadro features for re2ob_productcatalogservice_disk_3
+Building Eadro features for re2ob_checkoutservice_cpu_2
+Building Eadro features for re2ob_checkoutservice_loss_3
+{"test": 10230, "val": 10230, "train": 10230}
+
+real	5m52.652s
+user	6m29.876s
+sys	0m5.294s
+re2ob_productcatalogservice_cpu_1: 341 prefix graphs
+re2ob_productcatalogservice_loss_1: 341 prefix graphs
+re2ob_recommendationservice_cpu_1: 341 prefix graphs
+re2ob_recommendationservice_loss_1: 341 prefix graphs
+re2ob_emailservice_cpu_1: 341 prefix graphs
+re2ob_emailservice_loss_1: 341 prefix graphs
+re2ob_checkoutservice_cpu_1: 341 prefix graphs
+re2ob_productcatalogservice_mem_1: 341 prefix graphs
+re2ob_productcatalogservice_disk_1: 341 prefix graphs
+re2ob_recommendationservice_disk_1: 341 prefix graphs
+re2ob_emailservice_disk_1: 341 prefix graphs
+re2ob_checkoutservice_disk_1: 341 prefix graphs
+re2ob_checkoutservice_loss_1: 341 prefix graphs
+re2ob_currencyservice_disk_1: 341 prefix graphs
+re2ob_currencyservice_loss_1: 341 prefix graphs
+re2ob_productcatalogservice_socket_1: 341 prefix graphs
+re2ob_productcatalogservice_delay_1: 341 prefix graphs
+re2ob_recommendationservice_socket_1: 341 prefix graphs
+re2ob_recommendationservice_delay_1: 341 prefix graphs
+re2ob_recommendationservice_mem_1: 341 prefix graphs
+re2ob_checkoutservice_mem_1: 341 prefix graphs
+re2ob_currencyservice_mem_1: 341 prefix graphs
+re2ob_emailservice_mem_1: 341 prefix graphs
+re2ob_currencyservice_socket_1: 341 prefix graphs
+re2ob_productcatalogservice_cpu_2: 341 prefix graphs
+re2ob_productcatalogservice_cpu_3: 341 prefix graphs
+re2ob_productcatalogservice_mem_2: 341 prefix graphs
+re2ob_productcatalogservice_mem_3: 341 prefix graphs
+re2ob_productcatalogservice_disk_2: 341 prefix graphs
+re2ob_productcatalogservice_socket_2: 341 prefix graphs
+re2ob_productcatalogservice_socket_3: 341 prefix graphs
+re2ob_productcatalogservice_delay_2: 341 prefix graphs
+re2ob_productcatalogservice_delay_3: 341 prefix graphs
+re2ob_productcatalogservice_loss_2: 341 prefix graphs
+re2ob_recommendationservice_cpu_2: 341 prefix graphs
+re2ob_recommendationservice_cpu_3: 341 prefix graphs
+re2ob_recommendationservice_mem_2: 341 prefix graphs
+re2ob_recommendationservice_mem_3: 341 prefix graphs
+re2ob_recommendationservice_disk_2: 341 prefix graphs
+re2ob_recommendationservice_disk_3: 341 prefix graphs
+re2ob_recommendationservice_socket_2: 341 prefix graphs
+re2ob_recommendationservice_socket_3: 341 prefix graphs
+re2ob_recommendationservice_delay_2: 341 prefix graphs
+re2ob_recommendationservice_delay_3: 341 prefix graphs
+re2ob_recommendationservice_loss_2: 341 prefix graphs
+re2ob_emailservice_cpu_2: 341 prefix graphs
+re2ob_emailservice_cpu_3: 341 prefix graphs
+re2ob_emailservice_mem_2: 341 prefix graphs
+re2ob_emailservice_mem_3: 341 prefix graphs
+re2ob_emailservice_disk_2: 341 prefix graphs
+re2ob_checkoutservice_cpu_3: 341 prefix graphs
+re2ob_checkoutservice_mem_2: 341 prefix graphs
+re2ob_checkoutservice_mem_3: 341 prefix graphs
+re2ob_checkoutservice_socket_1: 341 prefix graphs
+re2ob_checkoutservice_socket_2: 341 prefix graphs
+re2ob_checkoutservice_socket_3: 341 prefix graphs
+re2ob_checkoutservice_delay_1: 341 prefix graphs
+re2ob_checkoutservice_delay_2: 341 prefix graphs
+re2ob_checkoutservice_delay_3: 341 prefix graphs
+re2ob_checkoutservice_loss_2: 341 prefix graphs
+re2ob_currencyservice_cpu_1: 341 prefix graphs
+re2ob_currencyservice_cpu_2: 341 prefix graphs
+re2ob_currencyservice_cpu_3: 341 prefix graphs
+re2ob_currencyservice_mem_3: 341 prefix graphs
+re2ob_currencyservice_disk_2: 341 prefix graphs
+re2ob_currencyservice_disk_3: 341 prefix graphs
+re2ob_currencyservice_socket_2: 341 prefix graphs
+re2ob_currencyservice_socket_3: 341 prefix graphs
+re2ob_currencyservice_delay_1: 341 prefix graphs
+re2ob_currencyservice_delay_2: 341 prefix graphs
+re2ob_currencyservice_delay_3: 341 prefix graphs
+re2ob_currencyservice_loss_2: 341 prefix graphs
+re2ob_currencyservice_loss_3: 341 prefix graphs
+re2ob_productcatalogservice_loss_3: 341 prefix graphs
+re2ob_emailservice_disk_3: 341 prefix graphs
+re2ob_emailservice_socket_1: 341 prefix graphs
+re2ob_emailservice_socket_2: 341 prefix graphs
+re2ob_emailservice_socket_3: 341 prefix graphs
+re2ob_emailservice_delay_1: 341 prefix graphs
+re2ob_emailservice_delay_2: 341 prefix graphs
+re2ob_emailservice_delay_3: 341 prefix graphs
+re2ob_emailservice_loss_2: 341 prefix graphs
+re2ob_emailservice_loss_3: 341 prefix graphs
+re2ob_currencyservice_mem_2: 341 prefix graphs
+re2ob_recommendationservice_loss_3: 341 prefix graphs
+re2ob_checkoutservice_disk_2: 341 prefix graphs
+re2ob_checkoutservice_disk_3: 341 prefix graphs
+re2ob_productcatalogservice_disk_3: 341 prefix graphs
+re2ob_checkoutservice_cpu_2: 341 prefix graphs
+re2ob_checkoutservice_loss_3: 341 prefix graphs
+
+real	1m18.924s
+user	1m17.801s
+sys	0m4.114s
+Using cuda (PyTorch 2.13.0+cu130)
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 0, "detection_loss": 0.10672697321288069, "localization_loss": 0.1178886400437424, "localization_samples": 5130, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.7322226762771606, "precision": 0.9188001528467711, "recall": 0.9374269005847953, "f1": 0.9280200694712466, "pr_auc_ap": 0.9780806832743631, "localization_denominator": 5130, "mrr": 0.9438310422520947, "gated_mrr": 0.8954574708375876, "top1": 0.9077972709551657, "gated_top1": 0.867251461988304, "top3": 0.9805068226120858, "gated_top3": 0.9263157894736842, "top5": 0.9943469785575049, "gated_top5": 0.9366471734892787}}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 1, "detection_loss": 0.03129609050615727, "localization_loss": 0.020668534066416288, "localization_samples": 5130, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.944685161113739, "precision": 0.9286966686148451, "recall": 0.9292397660818713, "f1": 0.9289681379713534, "pr_auc_ap": 0.9707756098955598, "localization_denominator": 5130, "mrr": 0.9401745103499488, "gated_mrr": 0.8828386552801759, "top1": 0.8982456140350877, "gated_top1": 0.8473684210526315, "top3": 0.9768031189083821, "gated_top3": 0.9148148148148149, "top5": 0.9906432748538012, "gated_top5": 0.9241715399610136}}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 2, "detection_loss": 0.018012386419155747, "localization_loss": 0.008514662348456239, "localization_samples": 5130, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9749665260314941, "precision": 0.9311819595645412, "recall": 0.9337231968810916, "f1": 0.9324508467977419, "pr_auc_ap": 0.9665212469564588, "localization_denominator": 5130, "mrr": 0.9362097373062285, "gated_mrr": 0.8805685510071473, "top1": 0.8857699805068227, "gated_top1": 0.8360623781676413, "top3": 0.9838206627680312, "gated_top3": 0.9235867446393762, "top5": 0.9949317738791423, "gated_top5": 0.9329434697855751}}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 3, "detection_loss": 0.01343052088620027, "localization_loss": 0.004964435009354465, "localization_samples": 5130, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.021163884550333023, "precision": 0.9298616448885473, "recall": 0.9432748538011696, "f1": 0.9365202245016451, "pr_auc_ap": 0.9674360153934092, "localization_denominator": 5130, "mrr": 0.9414945824156351, "gated_mrr": 0.8989957919490082, "top1": 0.9019493177387914, "gated_top1": 0.8666666666666667, "top3": 0.9762183235867447, "gated_top3": 0.9280701754385965, "top5": 0.9929824561403509, "gated_top5": 0.941130604288499}}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 4, "detection_loss": 0.009459739937011592, "localization_loss": 0.007781969450864836, "localization_samples": 5130, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9885220527648926, "precision": 0.9227814060699193, "recall": 0.9364522417153996, "f1": 0.9295665634674922, "pr_auc_ap": 0.9568628441436063, "localization_denominator": 5130, "mrr": 0.925261688171045, "gated_mrr": 0.8739954825334944, "top1": 0.8715399610136452, "gated_top1": 0.8255360623781677, "top3": 0.9672514619883041, "gated_top3": 0.9152046783625731, "top5": 0.9925925925925926, "gated_top5": 0.9323586744639376}}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 5, "detection_loss": 0.00951711118215286, "localization_loss": 0.005121639439315563, "localization_samples": 5130, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.5156673789024353, "precision": 0.932356908845635, "recall": 0.9430799220272904, "f1": 0.9376877604419033, "pr_auc_ap": 0.9757307446898981, "localization_denominator": 5130, "mrr": 0.9368666545713328, "gated_mrr": 0.8903584578730777, "top1": 0.8951267056530214, "gated_top1": 0.8532163742690059, "top3": 0.9773879142300195, "gated_top3": 0.9280701754385965, "top5": 0.9968810916179337, "gated_top5": 0.9423001949317739}}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 6, "detection_loss": 0.008020860779506478, "localization_loss": 0.007824112240081147, "localization_samples": 5130, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.3604833781719208, "precision": 0.9178734756097561, "recall": 0.9389863547758285, "f1": 0.928309886297938, "pr_auc_ap": 0.9653574950661167, "localization_denominator": 5130, "mrr": 0.9400719391070266, "gated_mrr": 0.8898640118815557, "top1": 0.9001949317738791, "gated_top1": 0.8563352826510722, "top3": 0.9736842105263158, "gated_top3": 0.917738791423002, "top5": 0.9961013645224172, "gated_top5": 0.9358674463937622}}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 7, "detection_loss": 0.007855916455379485, "localization_loss": 0.002072571063595205, "localization_samples": 5130, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.43160808086395264, "precision": 0.9305130168453293, "recall": 0.9475633528265107, "f1": 0.938960788101217, "pr_auc_ap": 0.9732648739809661, "localization_denominator": 5130, "mrr": 0.9390485543263319, "gated_mrr": 0.8965128098022835, "top1": 0.9005847953216374, "gated_top1": 0.8633528265107212, "top3": 0.971150097465887, "gated_top3": 0.9243664717348928, "top5": 0.9923976608187135, "gated_top5": 0.9434697855750487}}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 8, "detection_loss": 0.004268325798560113, "localization_loss": 0.0031037815997553425, "localization_samples": 5130, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9987199306488037, "precision": 0.928736073761045, "recall": 0.942495126705653, "f1": 0.9355650154798761, "pr_auc_ap": 0.9737468678821186, "localization_denominator": 5130, "mrr": 0.9350374533415469, "gated_mrr": 0.886542281630001, "top1": 0.8879142300194932, "gated_top1": 0.8446393762183236, "top3": 0.9764132553606237, "gated_top3": 0.9231968810916179, "top5": 0.9927875243664718, "gated_top5": 0.9364522417153996}}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 9, "detection_loss": 0.010451670576685501, "localization_loss": 0.011546571361772087, "localization_samples": 5130, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9802417755126953, "precision": 0.9281736124447859, "recall": 0.9421052631578948, "f1": 0.9350875495791816, "pr_auc_ap": 0.9676997533208901, "localization_denominator": 5130, "mrr": 0.9530579535257898, "gated_mrr": 0.9155871159379932, "top1": 0.9247563352826511, "gated_top1": 0.898635477582846, "top3": 0.9851851851851852, "gated_top3": 0.9368421052631579, "top5": 0.9957115009746589, "gated_top5": 0.9399610136452242}}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 10, "detection_loss": 0.004803693601426318, "localization_loss": 0.002578195530445038, "localization_samples": 5130, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.2506156265735626, "precision": 0.9319189971070395, "recall": 0.9419103313840156, "f1": 0.9368880271449346, "pr_auc_ap": 0.9786638706924993, "localization_denominator": 5130, "mrr": 0.9545132893963304, "gated_mrr": 0.9068428788019431, "top1": 0.9261208576998051, "gated_top1": 0.8830409356725146, "top3": 0.9785575048732943, "gated_top3": 0.928654970760234, "top5": 0.9953216374269006, "gated_top5": 0.9409356725146198}}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 11, "detection_loss": 0.00145156417759722, "localization_loss": 0.0011307934966838643, "localization_samples": 5130, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.08380097150802612, "precision": 0.9328587918430166, "recall": 0.945224171539961, "f1": 0.9390007745933385, "pr_auc_ap": 0.9639384704790419, "localization_denominator": 5130, "mrr": 0.9428149849933475, "gated_mrr": 0.9104385964912279, "top1": 0.9083820662768031, "gated_top1": 0.88635477582846, "top3": 0.9756335282651072, "gated_top3": 0.9337231968810916, "top5": 0.9925925925925926, "gated_top5": 0.9438596491228071}}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 12, "detection_loss": 0.009483117245274286, "localization_loss": 0.005822438730464535, "localization_samples": 5130, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9907311797142029, "precision": 0.9333204109323512, "recall": 0.9385964912280702, "f1": 0.9359510156477792, "pr_auc_ap": 0.9800075489726334, "localization_denominator": 5130, "mrr": 0.9455632346860415, "gated_mrr": 0.8980998793279495, "top1": 0.9093567251461988, "gated_top1": 0.8695906432748538, "top3": 0.9812865497076023, "gated_top3": 0.9280701754385965, "top5": 0.9925925925925926, "gated_top5": 0.9362573099415205}}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 13, "detection_loss": 0.0005043249427087559, "localization_loss": 0.00265366029219833, "localization_samples": 5130, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.6370047330856323, "precision": 0.9328200192492782, "recall": 0.9446393762183236, "f1": 0.9386924939467313, "pr_auc_ap": 0.9767943355497123, "localization_denominator": 5130, "mrr": 0.9512202011763413, "gated_mrr": 0.9059665367121507, "top1": 0.9153996101364522, "gated_top1": 0.8758284600389864, "top3": 0.9851851851851852, "gated_top3": 0.935672514619883, "top5": 0.9961013645224172, "gated_top5": 0.9430799220272904}}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 14, "detection_loss": 0.0045678303435288115, "localization_loss": 0.005101033972561865, "localization_samples": 5130, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9755513668060303, "precision": 0.9621986105435226, "recall": 0.917933723196881, "f1": 0.9395450917797287, "pr_auc_ap": 0.9801903749869924, "localization_denominator": 5130, "mrr": 0.9668865978076504, "gated_mrr": 0.8964415668801634, "top1": 0.9463937621832359, "gated_top1": 0.8814814814814815, "top3": 0.9871345029239766, "gated_top3": 0.9122807017543859, "top5": 0.9957115009746589, "gated_top5": 0.9161793372319688}}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 15, "detection_loss": 0.002651926171319552, "localization_loss": 0.0029416871018835542, "localization_samples": 5130, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.975014328956604, "precision": 0.9289986494308315, "recall": 0.9385964912280702, "f1": 0.9337729079802192, "pr_auc_ap": 0.9704820461901202, "localization_denominator": 5130, "mrr": 0.920340989960873, "gated_mrr": 0.8709707911754695, "top1": 0.8756335282651072, "gated_top1": 0.8325536062378167, "top3": 0.9497076023391813, "gated_top3": 0.8976608187134503, "top5": 0.9966861598440546, "gated_top5": 0.9368421052631579}}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 16, "detection_loss": 0.0061483847781709676, "localization_loss": 0.01407592312499771, "localization_samples": 5130, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.2064085304737091, "precision": 0.92848948374761, "recall": 0.946588693957115, "f1": 0.9374517374517375, "pr_auc_ap": 0.9802138286279822, "localization_denominator": 5130, "mrr": 0.931713789243029, "gated_mrr": 0.8861271233639656, "top1": 0.8908382066276803, "gated_top1": 0.8489278752436648, "top3": 0.9625730994152046, "gated_top3": 0.9146198830409357, "top5": 0.9912280701754386, "gated_top5": 0.9389863547758285}}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 17, "detection_loss": 0.0028843153365239902, "localization_loss": 0.0008237975328013389, "localization_samples": 5130, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9877634644508362, "precision": 0.9302684952675294, "recall": 0.9387914230019493, "f1": 0.9345105268264287, "pr_auc_ap": 0.9511824632363156, "localization_denominator": 5130, "mrr": 0.9390760079210371, "gated_mrr": 0.8888874965190755, "top1": 0.9, "gated_top1": 0.8553606237816764, "top3": 0.9717348927875243, "gated_top3": 0.9171539961013645, "top5": 0.9937621832358674, "gated_top5": 0.9374269005847953}}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 18, "detection_loss": 0.00232782491596466, "localization_loss": 0.000613242303300865, "localization_samples": 5130, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.029037930071353912, "precision": 0.9109094276717911, "recall": 0.9586744639376218, "f1": 0.9341817836451705, "pr_auc_ap": 0.9597378060631795, "localization_denominator": 5130, "mrr": 0.9445115243214659, "gated_mrr": 0.9124076394690429, "top1": 0.904093567251462, "gated_top1": 0.8769980506822612, "top3": 0.9840155945419103, "gated_top3": 0.9473684210526315, "top5": 0.9982456140350877, "gated_top5": 0.9576998050682262}}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 19, "detection_loss": 0.00407642592510471, "localization_loss": 0.003275465496871753, "localization_samples": 5130, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9974842071533203, "precision": 0.9336566440349175, "recall": 0.9382066276803119, "f1": 0.9359261059795819, "pr_auc_ap": 0.9546130403984373, "localization_denominator": 5130, "mrr": 0.9481299840510368, "gated_mrr": 0.8947677063027939, "top1": 0.9140350877192982, "gated_top1": 0.8653021442495127, "top3": 0.9814814814814815, "gated_top3": 0.9239766081871345, "top5": 0.9976608187134502, "gated_top5": 0.9366471734892787}}
+No epoch met the validation F1 floor with a defined gated MRR. Using the best validation F1 checkpoint.
+Using cuda (PyTorch 2.13.0+cu130)
+{
+  "windows": 10230,
+  "positive": 5130,
+  "threshold": 0.9755513668060303,
+  "precision": 0.9895112229913992,
+  "recall": 0.9194931773879143,
+  "f1": 0.953218146913206,
+  "pr_auc_ap": 0.9901834899081445,
+  "localization_denominator": 5130,
+  "mrr": 0.9593966397475169,
+  "gated_mrr": 0.8866318574213311,
+  "top1": 0.928849902534113,
+  "gated_top1": 0.8612085769980506,
+  "top3": 0.9916179337231968,
+  "gated_top3": 0.9142300194931774,
+  "top5": 0.9974658869395712,
+  "gated_top5": 0.9173489278752437,
+  "independent_events": 30,
+  "detected_events": 30,
+  "event_recall": 1.0,
+  "forward_seconds": 1.3147463522618636,
+  "device": "cuda",
+  "batch_size": 16,
+  "seed": 42,
+  "parameters": 113922,
+  "model_config": {
+    "node_dim": 36,
+    "edge_dim": 9,
+    "hidden": 64,
+    "layers": 2,
+    "heads": 4,
+    "dropout": 0.1,
+    "context_localization": true
+  },
+  "peak_cuda_bytes": 28033024,
+  "checkpoint_epoch": 14,
+  "smoke_limit_per_group": 0,
+  "protocol": "re2ob",
+  "split_strategy": "re2ob_case_stratified_v1",
+  "source_windows": "d235a7b620fb987f521e82e6719c95119d374cb1b9bd24529384c057b2e96102",
+  "split_audit": {
+    "test_windows_overlapping_train": 0,
+    "test_events_shared_with_train": 0,
+    "validation_events_shared_with_train": 0,
+    "test_events_shared_with_validation": 0
+  },
+  "log_features": "levels",
+  "kpi_normalization": "service-zscore",
+  "static_topology": false,
+  "min_validation_f1": 0.995,
+  "selected_validation_f1": 0.9395450917797287,
+  "selected_validation_gated_mrr": 0.8964415668801634,
+  "context_localization": true,
+  "development_fold": null,
+  "max_validation_fpr": null,
+  "false_positives": 50,
+  "false_positive_rate": 0.00980392156862745,
+  "test_seconds": 11.149741085013375
+}
+{"epoch": 1, "loss": 0.32915970805553557, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.36600470542907715, "precision": 0.8951275218880853, "recall": 0.9167641325536062, "f1": 0.9058166409861325, "pr_auc_ap": 0.833172405378254, "localization_denominator": 5130, "mrr": 0.9120240415854451, "gated_mrr": 0.8395126705653019, "top1": 0.8524366471734893, "gated_top1": 0.7883040935672515, "top3": 0.9688109161793372, "gated_top3": 0.8884990253411306, "top5": 1.0, "gated_top5": 0.9167641325536062, "gated_ndcg3": 0.8471557320614055, "gated_ndcg5": 0.8589786028481985}}
+{"epoch": 2, "loss": 0.10101334949680409, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.19302743673324585, "precision": 0.9042033235581622, "recall": 0.9015594541910331, "f1": 0.9028794533918985, "pr_auc_ap": 0.8415175776212714, "localization_denominator": 5130, "mrr": 0.9122352176738141, "gated_mrr": 0.8425763482781026, "top1": 0.854775828460039, "gated_top1": 0.8062378167641325, "top3": 0.9707602339181286, "gated_top3": 0.8840155945419104, "top5": 1.0, "gated_top5": 0.9015594541910331, "gated_ndcg3": 0.8502822242147046, "gated_ndcg5": 0.8573681080218135}}
+{"epoch": 3, "loss": 0.07030112749349803, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.7075672745704651, "precision": 0.8808107103012273, "recall": 0.9233918128654971, "f1": 0.901598781880472, "pr_auc_ap": 0.8663678286388484, "localization_denominator": 5130, "mrr": 0.9271962313190385, "gated_mrr": 0.8697595841455491, "top1": 0.8787524366471735, "gated_top1": 0.8364522417153996, "top3": 0.9625730994152046, "gated_top3": 0.8906432748538011, "top5": 1.0, "gated_top5": 0.9233918128654971, "gated_ndcg3": 0.8692137242286283, "gated_ndcg5": 0.8831810695976162}}
+{"epoch": 4, "loss": 0.05860253630473642, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.4948404133319855, "precision": 0.8982159624413145, "recall": 0.9323586744639376, "f1": 0.9149689143950263, "pr_auc_ap": 0.8843798838129199, "localization_denominator": 5130, "mrr": 0.9146491228070175, "gated_mrr": 0.8561630929174789, "top1": 0.8500974658869396, "gated_top1": 0.8001949317738791, "top3": 0.9668615984405458, "gated_top3": 0.8998050682261208, "top5": 1.0, "gated_top5": 0.9323586744639376, "gated_ndcg3": 0.8617658121630491, "gated_ndcg5": 0.8754783521568227}}
+{"epoch": 5, "loss": 0.07072511384757973, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.3971020579338074, "precision": 0.9077563975401706, "recall": 0.8920077972709551, "f1": 0.8998131943761676, "pr_auc_ap": 0.8759874917862103, "localization_denominator": 5130, "mrr": 0.9355620532813513, "gated_mrr": 0.8384372969460688, "top1": 0.8771929824561403, "gated_top1": 0.789083820662768, "top3": 0.9966861598440546, "gated_top3": 0.8896686159844055, "top5": 1.0, "gated_top5": 0.8920077972709551, "gated_ndcg3": 0.8513717318086911, "gated_ndcg5": 0.8523535344294246}}
+{"epoch": 6, "loss": 0.043237394206535405, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.6793376207351685, "precision": 0.9133471776477251, "recall": 0.9430799220272904, "f1": 0.9279754483552316, "pr_auc_ap": 0.9064981182830859, "localization_denominator": 5130, "mrr": 0.9591130604288499, "gated_mrr": 0.9163255360623782, "top1": 0.9265107212475634, "gated_top1": 0.8961013645224172, "top3": 0.9894736842105263, "gated_top3": 0.9341130604288499, "top5": 1.0, "gated_top5": 0.9430799220272904, "gated_ndcg3": 0.9195481047020337, "gated_ndcg5": 0.9231109293398538}}
+{"epoch": 7, "loss": 0.02484221959435167, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.18193911015987396, "precision": 0.8966283808818081, "recall": 0.9434697855750487, "f1": 0.9194528875379939, "pr_auc_ap": 0.8871677525806876, "localization_denominator": 5130, "mrr": 0.9461143599740091, "gated_mrr": 0.8967316439246265, "top1": 0.9103313840155945, "gated_top1": 0.8674463937621832, "top3": 0.9715399610136453, "gated_top3": 0.9150097465886939, "top5": 1.0, "gated_top5": 0.9434697855750487, "gated_ndcg3": 0.896204932153301, "gated_ndcg5": 0.9084449185036009}}
+{"epoch": 8, "loss": 0.04181259168753034, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.3882916569709778, "precision": 0.9188411358403684, "recall": 0.9335282651072124, "f1": 0.9261264745697158, "pr_auc_ap": 0.888363014443393, "localization_denominator": 5130, "mrr": 0.9393827160493826, "gated_mrr": 0.8827387914230017, "top1": 0.8974658869395712, "gated_top1": 0.8497076023391813, "top3": 0.9892787524366472, "gated_top3": 0.9233918128654971, "top5": 1.0, "gated_top5": 0.9335282651072124, "gated_ndcg3": 0.8912203011507946, "gated_ndcg5": 0.8955772908718428}}
+{"epoch": 9, "loss": 0.06636531718239372, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.1681663691997528, "precision": 0.8707977466836271, "recall": 0.9341130604288499, "f1": 0.9013448697451331, "pr_auc_ap": 0.8692558697401196, "localization_denominator": 5130, "mrr": 0.9240318388564002, "gated_mrr": 0.8702436647173488, "top1": 0.8653021442495127, "gated_top1": 0.8224171539961014, "top3": 0.9908382066276803, "gated_top3": 0.9259259259259259, "top5": 1.0, "gated_top5": 0.9341130604288499, "gated_ndcg3": 0.8830533244138141, "gated_ndcg5": 0.8865537033975501}}
+{"epoch": 10, "loss": 0.025139448739736652, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.30645307898521423, "precision": 0.919450276770376, "recall": 0.9389863547758285, "f1": 0.929115633137236, "pr_auc_ap": 0.9009369331161172, "localization_denominator": 5130, "mrr": 0.9454223521767381, "gated_mrr": 0.892680311890838, "top1": 0.9076023391812865, "gated_top1": 0.8617933723196881, "top3": 0.9771929824561404, "gated_top3": 0.9173489278752437, "top5": 1.0, "gated_top5": 0.9389863547758285, "gated_ndcg3": 0.8951605489341421, "gated_ndcg5": 0.9043425992134257}}
+{"epoch": 11, "loss": 0.035070570751916885, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.6149234771728516, "precision": 0.9140072616090197, "recall": 0.9323586744639376, "f1": 0.9230917687928206, "pr_auc_ap": 0.904489181807578, "localization_denominator": 5130, "mrr": 0.9380929174788825, "gated_mrr": 0.8878200129954518, "top1": 0.8976608187134503, "gated_top1": 0.860233918128655, "top3": 0.969980506822612, "gated_top3": 0.9064327485380117, "top5": 1.0, "gated_top5": 0.9323586744639376, "gated_ndcg3": 0.8886419861097199, "gated_ndcg5": 0.8988850693715456}}
+{"epoch": 12, "loss": 0.04679484408417533, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.028683410957455635, "precision": 0.8713523131672598, "recall": 0.9545808966861599, "f1": 0.9110697674418604, "pr_auc_ap": 0.8752828825203194, "localization_denominator": 5130, "mrr": 0.9532651072124756, "gated_mrr": 0.9173326835607536, "top1": 0.917738791423002, "gated_top1": 0.8896686159844055, "top3": 0.9898635477582846, "gated_top3": 0.9456140350877194, "top5": 1.0, "gated_top5": 0.9545808966861599, "gated_ndcg3": 0.9232307243727386, "gated_ndcg5": 0.9267935490105584}}
+{"epoch": 13, "loss": 0.023937747900239156, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.8340161442756653, "precision": 0.9082464454976303, "recall": 0.9339181286549708, "f1": 0.9209034118212398, "pr_auc_ap": 0.8996020661092621, "localization_denominator": 5130, "mrr": 0.9692202729044835, "gated_mrr": 0.9175308641975307, "top1": 0.946588693957115, "gated_top1": 0.905458089668616, "top3": 0.989083820662768, "gated_top3": 0.9280701754385965, "top5": 1.0, "gated_top5": 0.9339181286549708, "gated_ndcg3": 0.9193929365726824, "gated_ndcg5": 0.9216723189739909}}
+{"epoch": 14, "loss": 0.0173523500655313, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.13323959708213806, "precision": 0.9174793698424606, "recall": 0.9536062378167641, "f1": 0.9351940355572548, "pr_auc_ap": 0.9034103900254351, "localization_denominator": 5130, "mrr": 0.9668291098115657, "gated_mrr": 0.9307017543859647, "top1": 0.9434697855750487, "gated_top1": 0.9153996101364522, "top3": 0.9851851851851852, "gated_top3": 0.9426900584795321, "top5": 1.0, "gated_top5": 0.9536062378167641, "gated_ndcg3": 0.9320819962329442, "gated_ndcg5": 0.9364416331176528}}
+{"epoch": 15, "loss": 0.04989450363395104, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.6508305668830872, "precision": 0.9080950612699592, "recall": 0.953411306042885, "f1": 0.9302015975656143, "pr_auc_ap": 0.909611179178257, "localization_denominator": 5130, "mrr": 0.8959194282001299, "gated_mrr": 0.8601851851851852, "top1": 0.8335282651072125, "gated_top1": 0.8056530214424952, "top3": 0.9358674463937622, "gated_top3": 0.8922027290448343, "top5": 1.0, "gated_top5": 0.953411306042885, "gated_ndcg3": 0.8575799583744101, "gated_ndcg5": 0.8833857859437123}}
+{"epoch": 16, "loss": 0.0616909993525102, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.42879489064216614, "precision": 0.9130183220829315, "recall": 0.9228070175438596, "f1": 0.9178865729520116, "pr_auc_ap": 0.9033618569941455, "localization_denominator": 5130, "mrr": 0.9244736842105262, "gated_mrr": 0.876803118908382, "top1": 0.8832358674463937, "gated_top1": 0.8489278752436648, "top3": 0.9438596491228071, "gated_top3": 0.8929824561403509, "top5": 1.0, "gated_top5": 0.9228070175438596, "gated_ndcg3": 0.8754981473948771, "gated_ndcg5": 0.8883001736387436}}
+{"epoch": 17, "loss": 0.025524357581408693, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.15052075684070587, "precision": 0.9163579645155001, "recall": 0.9161793372319688, "f1": 0.9162686421678526, "pr_auc_ap": 0.8807963493093999, "localization_denominator": 5130, "mrr": 0.9175406107862248, "gated_mrr": 0.869561403508772, "top1": 0.8762183235867447, "gated_top1": 0.843859649122807, "top3": 0.9315789473684211, "gated_top3": 0.8799220272904483, "top5": 1.0, "gated_top5": 0.9161793372319688, "gated_ndcg3": 0.8655405369903935, "gated_ndcg5": 0.8811300825165405}}
+{"epoch": 18, "loss": 0.027209993141844503, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.3081134259700775, "precision": 0.9142693846446942, "recall": 0.9354775828460039, "f1": 0.924751902880817, "pr_auc_ap": 0.8991596330011906, "localization_denominator": 5130, "mrr": 0.9241520467836256, "gated_mrr": 0.8761176088369071, "top1": 0.8688109161793373, "gated_top1": 0.8323586744639376, "top3": 0.9762183235867447, "gated_top3": 0.916374269005848, "top5": 1.0, "gated_top5": 0.9354775828460039, "gated_ndcg3": 0.8831972114494588, "gated_ndcg5": 0.8911939095817286}}
+{"epoch": 19, "loss": 0.02396453534019044, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.2479042261838913, "precision": 0.9098487785963552, "recall": 0.9148148148148149, "f1": 0.9123250388802489, "pr_auc_ap": 0.8912881035135323, "localization_denominator": 5130, "mrr": 0.923183885640026, "gated_mrr": 0.8629857050032489, "top1": 0.8791423001949318, "gated_top1": 0.8337231968810916, "top3": 0.9475633528265107, "gated_top3": 0.8797270955165692, "top5": 1.0, "gated_top5": 0.9148148148148149, "gated_ndcg3": 0.8618551423913963, "gated_ndcg5": 0.8757620881194533}}
+{"epoch": 20, "loss": 0.027570938900323232, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.5278537273406982, "precision": 0.9121922853266137, "recall": 0.9173489278752437, "f1": 0.9147633394887744, "pr_auc_ap": 0.9053342959494032, "localization_denominator": 5130, "mrr": 0.9493989603638725, "gated_mrr": 0.8849610136452243, "top1": 0.9140350877192982, "gated_top1": 0.867251461988304, "top3": 0.9775828460038987, "gated_top3": 0.8957115009746589, "top5": 1.0, "gated_top5": 0.9173489278752437, "gated_ndcg3": 0.8842123749770265, "gated_ndcg5": 0.8929502078988794}}
+{
+  "windows": 10230,
+  "positive": 5130,
+  "threshold": 0.13323959708213806,
+  "precision": 0.9491201224177506,
+  "recall": 0.9672514619883041,
+  "f1": 0.9581000193087469,
+  "pr_auc_ap": 0.9500254085073265,
+  "localization_denominator": 5130,
+  "mrr": 0.9254970760233918,
+  "gated_mrr": 0.9008219623131903,
+  "top1": 0.889083820662768,
+  "gated_top1": 0.8690058479532163,
+  "top3": 0.9448343079922027,
+  "gated_top3": 0.9175438596491228,
+  "top5": 1.0,
+  "gated_top5": 0.9672514619883041,
+  "gated_ndcg3": 0.897511567074632,
+  "gated_ndcg5": 0.9170059144666031,
+  "model": "eadro",
+  "device": "cuda",
+  "batch_size": 16,
+  "seed": 42,
+  "epoch": 14,
+  "threshold_policy": "validation-f1",
+  "source_windows": "d235a7b620fb987f521e82e6719c95119d374cb1b9bd24529384c057b2e96102",
+  "hawkes_backend": "scipy",
+  "split_policy": "case-stratified",
+  "split_audit": {
+    "test_windows_overlapping_train": 0,
+    "test_events_shared_with_train": 0,
+    "validation_events_shared_with_train": 0,
+    "test_events_shared_with_validation": 0,
+    "discarded_by_rounding": 0
+  },
+  "forward_seconds": 1.1073847918305546,
+  "split": "test",
+  "parameters": 107586,
+  "smoke_limit_per_group": 0,
+  "independent_events": 30,
+  "root_label_coverage": {
+    "train_services": [
+      "checkoutservice",
+      "currencyservice",
+      "emailservice",
+      "productcatalogservice",
+      "recommendationservice"
+    ],
+    "unseen_services": [],
+    "unseen_windows": 0,
+    "valid_windows": 5130
+  },
+  "fixed_argmax": {
+    "windows": 10230,
+    "positive": 5130,
+    "threshold": 0.5000000000000001,
+    "precision": 0.9582841401023219,
+    "recall": 0.949317738791423,
+    "f1": 0.953779866823345,
+    "pr_auc_ap": 0.9500254085073265,
+    "localization_denominator": 5130,
+    "mrr": 0.9254970760233918,
+    "gated_mrr": 0.8870630279402208,
+    "top1": 0.889083820662768,
+    "gated_top1": 0.8565302144249513,
+    "top3": 0.9448343079922027,
+    "gated_top3": 0.9044834307992202,
+    "top5": 1.0,
+    "gated_top5": 0.949317738791423,
+    "gated_ndcg3": 0.8846924911473135,
+    "gated_ndcg5": 0.9022588777332308
+  },
+  "detected_events": 30,
+  "event_recall": 1.0,
+  "test_seconds": 2.3169194440124556
+}
+{"epoch": 1, "loss": 0.31026316922966424, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.38989460468292236, "precision": 0.9482657260435038, "recall": 0.9432748538011696, "f1": 0.9457637056581648, "pr_auc_ap": 0.9753518469365702, "localization_denominator": 5130, "mrr": 0.960692007797271, "gated_mrr": 0.925692007797271, "top1": 0.938401559454191, "gated_top1": 0.9130604288499026, "top3": 0.978167641325536, "gated_top3": 0.9374269005847953, "top5": 1.0, "gated_top5": 0.9432748538011696, "gated_ndcg3": 0.9278214239981905, "gated_ndcg5": 0.9301349769654556}}
+{"epoch": 2, "loss": 0.08639957952283082, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.7024363279342651, "precision": 0.9536961819658814, "recall": 0.9153996101364522, "f1": 0.9341555599761289, "pr_auc_ap": 0.9753698209815954, "localization_denominator": 5130, "mrr": 0.9604840805717999, "gated_mrr": 0.9037361923326834, "top1": 0.9389863547758285, "gated_top1": 0.8966861598440545, "top3": 0.9719298245614035, "gated_top3": 0.908187134502924, "top5": 1.0, "gated_top5": 0.9153996101364522, "gated_ndcg3": 0.903585153783765, "gated_ndcg5": 0.9066486847573563}}
+{"epoch": 3, "loss": 0.05980817247822813, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.781904399394989, "precision": 0.9669848846459825, "recall": 0.9477582846003899, "f1": 0.9572750541445166, "pr_auc_ap": 0.9876702905102285, "localization_denominator": 5130, "mrr": 0.9728070175438597, "gated_mrr": 0.9375146198830409, "top1": 0.9545808966861599, "gated_top1": 0.9298245614035088, "top3": 0.9892787524366472, "gated_top3": 0.945224171539961, "top5": 1.0, "gated_top5": 0.9477582846003899, "gated_ndcg3": 0.9390812309878868, "gated_ndcg5": 0.9401213582295866}}
+{"epoch": 4, "loss": 0.06248196468311649, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9833934903144836, "precision": 0.9952351356950487, "recall": 0.9364522417153996, "f1": 0.9649492819122225, "pr_auc_ap": 0.9892259620699418, "localization_denominator": 5130, "mrr": 0.9755328135152697, "gated_mrr": 0.9305847953216374, "top1": 0.9614035087719298, "gated_top1": 0.9276803118908382, "top3": 0.9873294346978557, "gated_top3": 0.9321637426900585, "top5": 1.0, "gated_top5": 0.9364522417153996, "gated_ndcg3": 0.9303559075654414, "gated_ndcg5": 0.9320149254522173}}
+{"epoch": 5, "loss": 0.04005189213785912, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.7688925862312317, "precision": 0.996882145084182, "recall": 0.9348927875243664, "f1": 0.9648928679207324, "pr_auc_ap": 0.9871613353472503, "localization_denominator": 5130, "mrr": 0.9683138401559456, "gated_mrr": 0.9295289148797922, "top1": 0.946588693957115, "gated_top1": 0.9257309941520467, "top3": 0.9857699805068226, "gated_top3": 0.9333333333333333, "top5": 0.9996101364522417, "gated_top5": 0.9348927875243664, "gated_ndcg3": 0.9302723124470901, "gated_ndcg5": 0.9308841343201341}}
+{"epoch": 6, "loss": 0.03724133080058562, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9990411400794983, "precision": 0.9710233029381966, "recall": 0.9341130604288499, "f1": 0.9522106308991555, "pr_auc_ap": 0.9878423096759693, "localization_denominator": 5130, "mrr": 0.9628460038986354, "gated_mrr": 0.9244671864847303, "top1": 0.9389863547758285, "gated_top1": 0.9169590643274854, "top3": 0.9822612085769981, "gated_top3": 0.9307992202729045, "top5": 1.0, "gated_top5": 0.9341130604288499, "gated_ndcg3": 0.925563618661933, "gated_ndcg5": 0.9269224708023887}}
+{"epoch": 7, "loss": 0.031983688720520737, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9231228232383728, "precision": 0.9938220757825371, "recall": 0.9407407407407408, "f1": 0.966553174444222, "pr_auc_ap": 0.9903364926943646, "localization_denominator": 5130, "mrr": 0.965191682910981, "gated_mrr": 0.9280474333983105, "top1": 0.9426900584795321, "gated_top1": 0.9200779727095516, "top3": 0.9842105263157894, "gated_top3": 0.9335282651072124, "top5": 0.9998050682261208, "gated_top5": 0.9405458089668616, "gated_ndcg3": 0.9283599834245339, "gated_ndcg5": 0.931134538456954}}
+{"epoch": 8, "loss": 0.02525512254631915, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9970169067382812, "precision": 0.9849639133921412, "recall": 0.9576998050682262, "f1": 0.9711405416090136, "pr_auc_ap": 0.9904450582719141, "localization_denominator": 5130, "mrr": 0.9718128654970759, "gated_mrr": 0.9450129954515918, "top1": 0.9553606237816764, "gated_top1": 0.9360623781676414, "top3": 0.9879142300194932, "gated_top3": 0.9557504873294347, "top5": 1.0, "gated_top5": 0.9576998050682262, "gated_ndcg3": 0.9474377748955727, "gated_ndcg5": 0.9482345871424614}}
+{"epoch": 9, "loss": 0.02721343664668934, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9664514064788818, "precision": 0.9916086778550962, "recall": 0.9444444444444444, "f1": 0.9674520766773163, "pr_auc_ap": 0.9875310980670993, "localization_denominator": 5130, "mrr": 0.9660853522695627, "gated_mrr": 0.9376510721247563, "top1": 0.9475633528265107, "gated_top1": 0.9329434697855751, "top3": 0.9750487329434698, "gated_top3": 0.9407407407407408, "top5": 0.9990253411306043, "gated_top5": 0.9444444444444444, "gated_ndcg3": 0.937786432920496, "gated_ndcg5": 0.9393644460007525}}
+{"epoch": 10, "loss": 0.02957951925358321, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9810598492622375, "precision": 0.9933388842631141, "recall": 0.930214424951267, "f1": 0.9607408898731629, "pr_auc_ap": 0.9851272968272514, "localization_denominator": 5130, "mrr": 0.9552826510721248, "gated_mrr": 0.9105750487329435, "top1": 0.9331384015594542, "gated_top1": 0.9025341130604289, "top3": 0.9651072124756336, "gated_top3": 0.9138401559454191, "top5": 0.9980506822612085, "gated_top5": 0.9282651072124757, "gated_ndcg3": 0.9087996713617378, "gated_ndcg5": 0.9146277408568027}}
+{"epoch": 11, "loss": 0.024894449800023654, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.6296412944793701, "precision": 0.9958220179653228, "recall": 0.9292397660818713, "f1": 0.9613794494302712, "pr_auc_ap": 0.9817749742226722, "localization_denominator": 5130, "mrr": 0.9616536712150748, "gated_mrr": 0.9230409356725146, "top1": 0.9413255360623781, "gated_top1": 0.9185185185185185, "top3": 0.9723196881091618, "gated_top3": 0.9270955165692008, "top5": 1.0, "gated_top5": 0.9292397660818713, "gated_ndcg3": 0.9237768675703149, "gated_ndcg5": 0.9246063765137028}}
+{"epoch": 12, "loss": 0.01611846383412995, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.3707564175128937, "precision": 0.9909282700421941, "recall": 0.9155945419103314, "f1": 0.9517730496453901, "pr_auc_ap": 0.9842513722660546, "localization_denominator": 5130, "mrr": 0.9580286785988539, "gated_mrr": 0.9083235867446393, "top1": 0.9325536062378168, "gated_top1": 0.9021442495126706, "top3": 0.9769980506822612, "gated_top3": 0.9144249512670566, "top5": 0.9935672514619883, "gated_top5": 0.9155945419103314, "gated_ndcg3": 0.9097393754295463, "gated_ndcg5": 0.9101918348532125}}
+{"epoch": 13, "loss": 0.024844933006967884, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.019426485523581505, "precision": 0.9799518845228549, "recall": 0.9528265107212476, "f1": 0.9661988535283653, "pr_auc_ap": 0.9873804868965895, "localization_denominator": 5130, "mrr": 0.9602534113060429, "gated_mrr": 0.9362248213125406, "top1": 0.9378167641325537, "gated_top1": 0.9239766081871345, "top3": 0.9740740740740741, "gated_top3": 0.9467836257309942, "top5": 1.0, "gated_top5": 0.9528265107212476, "gated_ndcg3": 0.9380344433472574, "gated_ndcg5": 0.9404234062184669}}
+{"epoch": 14, "loss": 0.02159337297294451, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.8905158638954163, "precision": 0.9868691013541239, "recall": 0.9376218323586745, "f1": 0.9616153538584566, "pr_auc_ap": 0.986679708304035, "localization_denominator": 5130, "mrr": 0.9545423744546551, "gated_mrr": 0.9242235217673813, "top1": 0.9311890838206628, "gated_top1": 0.9161793372319688, "top3": 0.9701754385964912, "gated_top3": 0.9346978557504874, "top5": 0.9992202729044835, "gated_top5": 0.9376218323586745, "gated_ndcg3": 0.9263574017794488, "gated_ndcg5": 0.9275910620364828}}
+{"epoch": 15, "loss": 0.02519520492550935, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.5955513119697571, "precision": 0.9689747277583727, "recall": 0.9192982456140351, "f1": 0.943483044913474, "pr_auc_ap": 0.9764046843426112, "localization_denominator": 5130, "mrr": 0.9584447229184071, "gated_mrr": 0.9073424301494477, "top1": 0.9395711500974658, "gated_top1": 0.9029239766081871, "top3": 0.9678362573099415, "gated_top3": 0.9070175438596492, "top5": 0.9984405458089669, "gated_top5": 0.9192982456140351, "gated_ndcg3": 0.9053025510324424, "gated_ndcg5": 0.9102071425277396}}
+{"epoch": 16, "loss": 0.017343120234451524, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.8495758771896362, "precision": 0.9968334388853705, "recall": 0.92046783625731, "f1": 0.9571298266950441, "pr_auc_ap": 0.9833021264298553, "localization_denominator": 5130, "mrr": 0.9611923326835609, "gated_mrr": 0.9155360623781676, "top1": 0.9434697855750487, "gated_top1": 0.9130604288499026, "top3": 0.9746588693957114, "gated_top3": 0.9167641325536062, "top5": 0.9998050682261208, "gated_top5": 0.92046783625731, "gated_ndcg3": 0.9152440715002786, "gated_ndcg5": 0.9167452008071338}}
+{"epoch": 17, "loss": 0.015846726326811, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.895708441734314, "precision": 0.9808235769075495, "recall": 0.9471734892787524, "f1": 0.9637048790162633, "pr_auc_ap": 0.9841595058570107, "localization_denominator": 5130, "mrr": 0.9599187784275504, "gated_mrr": 0.9334535412605588, "top1": 0.9393762183235868, "gated_top1": 0.9251461988304094, "top3": 0.9705653021442495, "gated_top3": 0.9378167641325537, "top5": 0.998635477582846, "gated_top5": 0.9471734892787524, "gated_ndcg3": 0.9330893907358678, "gated_ndcg5": 0.9368542910305108}}
+{"epoch": 18, "loss": 0.020297356166135018, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.7364373207092285, "precision": 0.9961290322580645, "recall": 0.9029239766081871, "f1": 0.947239263803681, "pr_auc_ap": 0.9760103236397073, "localization_denominator": 5130, "mrr": 0.952949967511371, "gated_mrr": 0.8944574398960363, "top1": 0.9298245614035088, "gated_top1": 0.8900584795321638, "top3": 0.9662768031189084, "gated_top3": 0.8968810916179337, "top5": 0.9996101364522417, "gated_top5": 0.9029239766081871, "gated_ndcg3": 0.8941588895412141, "gated_ndcg5": 0.8965307671294455}}
+{"epoch": 19, "loss": 0.014858650876259892, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.6655532121658325, "precision": 0.9736254818421587, "recall": 0.9354775828460039, "f1": 0.9541703946714385, "pr_auc_ap": 0.9827075184544488, "localization_denominator": 5130, "mrr": 0.9638174139051332, "gated_mrr": 0.9277582846003898, "top1": 0.9436647173489279, "gated_top1": 0.9224171539961014, "top3": 0.9769980506822612, "gated_top3": 0.9341130604288499, "top5": 1.0, "gated_top5": 0.9354775828460039, "gated_ndcg3": 0.9291839125006964, "gated_ndcg5": 0.9297117818283068}}
+{"epoch": 20, "loss": 0.01573318845010208, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.397748738527298, "precision": 0.9877559636900992, "recall": 0.9120857699805068, "f1": 0.948413904935644, "pr_auc_ap": 0.9788413585728493, "localization_denominator": 5130, "mrr": 0.9434567901234566, "gated_mrr": 0.9051656920077973, "top1": 0.9148148148148149, "gated_top1": 0.9, "top3": 0.9627680311890838, "gated_top3": 0.9093567251461988, "top5": 1.0, "gated_top5": 0.9120857699805068, "gated_ndcg3": 0.9057503020760237, "gated_ndcg5": 0.9069256377120913}}
+{
+  "windows": 10230,
+  "positive": 5130,
+  "threshold": 0.9970169067382812,
+  "precision": 0.9922606924643584,
+  "recall": 0.9497076023391813,
+  "f1": 0.9705179282868526,
+  "pr_auc_ap": 0.9905373371381134,
+  "localization_denominator": 5130,
+  "mrr": 0.9737199480181935,
+  "gated_mrr": 0.9346491228070175,
+  "top1": 0.9541910331384016,
+  "gated_top1": 0.9224171539961014,
+  "top3": 0.9939571150097466,
+  "gated_top3": 0.9475633528265107,
+  "top5": 1.0,
+  "gated_top5": 0.9497076023391813,
+  "gated_ndcg3": 0.9375935350612649,
+  "gated_ndcg5": 0.9385170130610323,
+  "model": "modify",
+  "device": "cuda",
+  "batch_size": 16,
+  "seed": 42,
+  "epoch": 8,
+  "threshold_policy": "validation-f1",
+  "source_windows": "d235a7b620fb987f521e82e6719c95119d374cb1b9bd24529384c057b2e96102",
+  "hawkes_backend": "scipy",
+  "split_policy": "case-stratified",
+  "split_audit": {
+    "test_windows_overlapping_train": 0,
+    "test_events_shared_with_train": 0,
+    "validation_events_shared_with_train": 0,
+    "test_events_shared_with_validation": 0,
+    "discarded_by_rounding": 0
+  },
+  "forward_seconds": 1.8640368431806564,
+  "split": "test",
+  "parameters": 445728,
+  "smoke_limit_per_group": 0,
+  "independent_events": 30,
+  "root_label_coverage": {
+    "train_services": [
+      "checkoutservice",
+      "currencyservice",
+      "emailservice",
+      "productcatalogservice",
+      "recommendationservice"
+    ],
+    "unseen_services": [],
+    "unseen_windows": 0,
+    "valid_windows": 5130
+  },
+  "fixed_argmax": {
+    "windows": 10230,
+    "positive": 5130,
+    "threshold": 0.5000000000000001,
+    "precision": 0.9648202137998056,
+    "recall": 0.9676413255360624,
+    "f1": 0.9662287104622871,
+    "pr_auc_ap": 0.9905373371381134,
+    "localization_denominator": 5130,
+    "mrr": 0.9737199480181935,
+    "gated_mrr": 0.950471085120208,
+    "top1": 0.9541910331384016,
+    "gated_top1": 0.9368421052631579,
+    "top3": 0.9939571150097466,
+    "gated_top3": 0.9643274853801169,
+    "top5": 1.0,
+    "gated_top5": 0.9676413255360624,
+    "gated_ndcg3": 0.9534433006627686,
+    "gated_ndcg5": 0.9548704939351366
+  },
+  "detected_events": 30,
+  "event_recall": 1.0,
+  "test_seconds": 3.067441633087583
+}
+{"epoch": 1, "normal_train_mse": 0.3437131236436273, "normal_validation_mse": 0.7081072114441624}
+{"epoch": 2, "normal_train_mse": 0.28304124204512293, "normal_validation_mse": 0.6918258631304672}
+{"epoch": 3, "normal_train_mse": 0.26724807959409924, "normal_validation_mse": 0.6770107678668358}
+{"epoch": 4, "normal_train_mse": 0.2392914950815602, "normal_validation_mse": 0.6411389937493737}
+{"epoch": 5, "normal_train_mse": 0.21473053255492883, "normal_validation_mse": 0.6265921208825124}
+{"epoch": 6, "normal_train_mse": 0.20157609283004613, "normal_validation_mse": 0.6148281447227786}
+{"epoch": 7, "normal_train_mse": 0.18923188103220312, "normal_validation_mse": 0.6038455662905567}
+{"epoch": 8, "normal_train_mse": 0.17835403807534658, "normal_validation_mse": 0.591785252371769}
+{"epoch": 9, "normal_train_mse": 0.17105538445307325, "normal_validation_mse": 0.5874946680816802}
+{"epoch": 10, "normal_train_mse": 0.16510330843330717, "normal_validation_mse": 0.5831671068134492}
+{"epoch": 11, "normal_train_mse": 0.16103016861348207, "normal_validation_mse": 0.5812333344226049}
+{"epoch": 12, "normal_train_mse": 0.15854556358191702, "normal_validation_mse": 0.5783943692397299}
+{"epoch": 13, "normal_train_mse": 0.15566122275235994, "normal_validation_mse": 0.5772201287696967}
+{"epoch": 14, "normal_train_mse": 0.1535791195225991, "normal_validation_mse": 0.5741747449598638}
+{"epoch": 15, "normal_train_mse": 0.1513861251829479, "normal_validation_mse": 0.568472472526115}
+{"epoch": 16, "normal_train_mse": 0.1491056926848047, "normal_validation_mse": 0.5660018380133836}
+{"epoch": 17, "normal_train_mse": 0.14530354924665037, "normal_validation_mse": 0.5595583527557858}
+{"epoch": 18, "normal_train_mse": 0.1407739603596488, "normal_validation_mse": 0.5552758434871657}
+{"epoch": 19, "normal_train_mse": 0.1374846315842634, "normal_validation_mse": 0.5500882783318334}
+{"epoch": 20, "normal_train_mse": 0.13279902297154134, "normal_validation_mse": 0.5302584054133463}
+{
+  "windows": 10230,
+  "positive": 5130,
+  "threshold": 60.25264358520508,
+  "precision": 0.7583333333333333,
+  "recall": 0.8869395711500975,
+  "f1": 0.8176100628930818,
+  "pr_auc_ap": 0.8596619103386081,
+  "localization_denominator": 5130,
+  "mrr": 0.782216730096847,
+  "gated_mrr": 0.7277233558081512,
+  "top1": 0.6992202729044834,
+  "gated_top1": 0.6588693957115009,
+  "top3": 0.826120857699805,
+  "gated_top3": 0.7699805068226121,
+  "top5": 0.8906432748538011,
+  "gated_top5": 0.825925925925926,
+  "fixed_evt": {
+    "windows": 10230,
+    "positive": 5130,
+    "threshold": 300232.0791711251,
+    "precision": 0.9425925925925925,
+    "recall": 0.09922027290448343,
+    "f1": 0.17954144620811288,
+    "pr_auc_ap": 0.8596619103386081,
+    "localization_denominator": 5130,
+    "mrr": 0.782216730096847,
+    "gated_mrr": 0.08231358418492922,
+    "top1": 0.6992202729044834,
+    "gated_top1": 0.07192982456140351,
+    "top3": 0.826120857699805,
+    "gated_top3": 0.09298245614035087,
+    "top5": 0.8906432748538011,
+    "gated_top5": 0.09883040935672514
+  },
+  "model": "art",
+  "split": "test",
+  "device": "cuda",
+  "epoch": 20,
+  "threshold_policy": "validation-f1",
+  "evt_method": "pareto",
+  "source_windows": "d235a7b620fb987f521e82e6719c95119d374cb1b9bd24529384c057b2e96102",
+  "split_audit": {
+    "test_windows_overlapping_train": 0,
+    "test_events_shared_with_train": 0,
+    "validation_events_shared_with_train": 0,
+    "test_events_shared_with_validation": 0
+  },
+  "smoke_limit_per_group": 0,
+  "seed": 42,
+  "split_strategy": "re2ob_case_stratified_v1",
+  "batch_size": 16,
+  "forward_seconds": 0.82886793022044,
+  "parameters": 14966,
+  "independent_events": 30,
+  "detected_events": 30,
+  "event_recall": 1.0,
+  "failure_triage": {
+    "windows": 5130,
+    "training_events": 30,
+    "weighted_f1": 0.33031403864142966,
+    "gated_accuracy": 0.30721247563352827
+  },
+  "test_seconds": 8.385343480971642
+}
+Student comparison outputs in artifacts/re2ob-comparison.OO1AHh/students
+Teacher checkpoint verified. KPI normalization: service-zscore
+Window identity: d235a7b620fb987f521e82e6719c95119d374cb1b9bd24529384c057b2e96102
+
+real	0m32.532s
+user	0m30.960s
+sys	0m4.543s
+
+Training and testing Student supervised
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 0, "losses": {"detection": 0.1468368805300368, "localization": 0.18960362935102268, "representation": 0.0, "relation": 0.0, "logits": 0.0, "context": 0.0}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 0, "context": 0}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.47643813490867615, "precision": 0.9222566886390073, "recall": 0.9272904483430799, "f1": 0.9247667185069984, "pr_auc_ap": 0.8574426686278414, "localization_denominator": 5130, "mrr": 0.9323425848572047, "gated_mrr": 0.8791228070175438, "top1": 0.8785575048732943, "gated_top1": 0.8352826510721247, "top3": 0.9849902534113061, "gated_top3": 0.9235867446393762, "top5": 0.9920077972709551, "gated_top5": 0.9263157894736842}, "optimizer_updates": 640}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 1, "losses": {"detection": 0.07576024354083186, "localization": 0.05033565626880151, "representation": 0.0, "relation": 0.0, "logits": 0.0, "context": 0.0}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 0, "context": 0}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.1246388852596283, "precision": 0.9291949563530553, "recall": 0.9337231968810916, "f1": 0.9314535731648032, "pr_auc_ap": 0.8961698303582794, "localization_denominator": 5130, "mrr": 0.9386537330981776, "gated_mrr": 0.8863134688573284, "top1": 0.8996101364522417, "gated_top1": 0.8543859649122807, "top3": 0.9840155945419103, "gated_top3": 0.9259259259259259, "top5": 0.9937621832358674, "gated_top5": 0.9317738791423001}, "optimizer_updates": 1280}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 2, "losses": {"detection": 0.05307594561158021, "localization": 0.025497057211040758, "representation": 0.0, "relation": 0.0, "logits": 0.0, "context": 0.0}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 0, "context": 0}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.23945897817611694, "precision": 0.9306526806526807, "recall": 0.9339181286549708, "f1": 0.9322825452422651, "pr_auc_ap": 0.8929568523052503, "localization_denominator": 5130, "mrr": 0.9519563569417371, "gated_mrr": 0.9010814845756365, "top1": 0.9171539961013645, "gated_top1": 0.8742690058479532, "top3": 0.9855750487329434, "gated_top3": 0.9269005847953217, "top5": 0.9951267056530214, "gated_top5": 0.9313840155945419}, "optimizer_updates": 1920}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 3, "losses": {"detection": 0.03808480217234913, "localization": 0.020946263370666414, "representation": 0.0, "relation": 0.0, "logits": 0.0, "context": 0.0}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 0, "context": 0}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.1056707575917244, "precision": 0.9227099236641222, "recall": 0.942495126705653, "f1": 0.9324975891996142, "pr_auc_ap": 0.9136423053513487, "localization_denominator": 5130, "mrr": 0.9405478201677032, "gated_mrr": 0.8983386707509515, "top1": 0.8996101364522417, "gated_top1": 0.8658869395711501, "top3": 0.9824561403508771, "gated_top3": 0.9333333333333333, "top5": 0.9961013645224172, "gated_top5": 0.9395711500974658}, "optimizer_updates": 2560}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 4, "losses": {"detection": 0.024086176236109015, "localization": 0.014946043648314119, "representation": 0.0, "relation": 0.0, "logits": 0.0, "context": 0.0}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 0, "context": 0}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.01780662313103676, "precision": 0.9334622823984526, "recall": 0.9407407407407408, "f1": 0.9370873786407767, "pr_auc_ap": 0.9014153274763425, "localization_denominator": 5130, "mrr": 0.9368097010202273, "gated_mrr": 0.8903700609548564, "top1": 0.8984405458089668, "gated_top1": 0.8582846003898635, "top3": 0.9838206627680312, "gated_top3": 0.9311890838206628, "top5": 0.9908382066276803, "gated_top5": 0.9358674463937622}, "optimizer_updates": 3200}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 5, "losses": {"detection": 0.02535905420624951, "localization": 0.02506333320541459, "representation": 0.0, "relation": 0.0, "logits": 0.0, "context": 0.0}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 0, "context": 0}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.8359330892562866, "precision": 0.9303895102198226, "recall": 0.9405458089668616, "f1": 0.9354400930593253, "pr_auc_ap": 0.9080258083658292, "localization_denominator": 5130, "mrr": 0.914904545313902, "gated_mrr": 0.8794746124570687, "top1": 0.8578947368421053, "gated_top1": 0.8395711500974659, "top3": 0.9820662768031189, "gated_top3": 0.928654970760234, "top5": 0.9935672514619883, "gated_top5": 0.9374269005847953}, "optimizer_updates": 3840}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 6, "losses": {"detection": 0.012255271452464932, "localization": 0.010649344901442091, "representation": 0.0, "relation": 0.0, "logits": 0.0, "context": 0.0}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 0, "context": 0}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.8965507745742798, "precision": 0.9243665460087636, "recall": 0.9458089668615984, "f1": 0.9349648328355333, "pr_auc_ap": 0.913969236961358, "localization_denominator": 5130, "mrr": 0.9413246851697145, "gated_mrr": 0.9059561712924287, "top1": 0.9060428849902534, "gated_top1": 0.8822612085769981, "top3": 0.9867446393762184, "gated_top3": 0.9395711500974658, "top5": 0.9922027290448343, "gated_top5": 0.9426900584795321}, "optimizer_updates": 4480}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 7, "losses": {"detection": 0.008433958876400404, "localization": 0.00705161559646142, "representation": 0.0, "relation": 0.0, "logits": 0.0, "context": 0.0}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 0, "context": 0}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9801201224327087, "precision": 0.9321414840445982, "recall": 0.945224171539961, "f1": 0.9386372435152923, "pr_auc_ap": 0.9155415965493691, "localization_denominator": 5130, "mrr": 0.934734753550543, "gated_mrr": 0.9028524242705529, "top1": 0.8931773879142301, "gated_top1": 0.877972709551657, "top3": 0.9865497076023392, "gated_top3": 0.9382066276803119, "top5": 0.9925925925925926, "gated_top5": 0.9421052631578948}, "optimizer_updates": 5120}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 8, "losses": {"detection": 0.010535870255591714, "localization": 0.011218740884330027, "representation": 0.0, "relation": 0.0, "logits": 0.0, "context": 0.0}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 0, "context": 0}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.625664234161377, "precision": 0.922782874617737, "recall": 0.941130604288499, "f1": 0.9318664350511484, "pr_auc_ap": 0.9093726995986109, "localization_denominator": 5130, "mrr": 0.9327131169675028, "gated_mrr": 0.8989732819703581, "top1": 0.8894736842105263, "gated_top1": 0.8738791423001949, "top3": 0.9875243664717349, "gated_top3": 0.9343079922027291, "top5": 0.9927875243664718, "gated_top5": 0.9382066276803119}, "optimizer_updates": 5760}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 9, "losses": {"detection": 0.013308590805842596, "localization": 0.013539699630591132, "representation": 0.0, "relation": 0.0, "logits": 0.0, "context": 0.0}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 0, "context": 0}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9052998423576355, "precision": 0.9306625577812019, "recall": 0.9419103313840156, "f1": 0.936252664212362, "pr_auc_ap": 0.9102541713021967, "localization_denominator": 5130, "mrr": 0.9300642037191743, "gated_mrr": 0.8997751322751324, "top1": 0.8816764132553606, "gated_top1": 0.8674463937621832, "top3": 0.9773879142300195, "gated_top3": 0.9309941520467836, "top5": 0.9925925925925926, "gated_top5": 0.9393762183235868}, "optimizer_updates": 6400}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 10, "losses": {"detection": 0.00790691609261056, "localization": 0.010403233621891642, "representation": 0.0, "relation": 0.0, "logits": 0.0, "context": 0.0}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 0, "context": 0}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9544774293899536, "precision": 0.9313271604938271, "recall": 0.941130604288499, "f1": 0.936203218925732, "pr_auc_ap": 0.9114803278938647, "localization_denominator": 5130, "mrr": 0.930732077106346, "gated_mrr": 0.896843884402364, "top1": 0.8857699805068227, "gated_top1": 0.8705653021442495, "top3": 0.98635477582846, "gated_top3": 0.9323586744639376, "top5": 0.9922027290448343, "gated_top5": 0.9380116959064327}, "optimizer_updates": 7040}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 11, "losses": {"detection": 0.0035317140406108476, "localization": 0.0028695022239591875, "representation": 0.0, "relation": 0.0, "logits": 0.0, "context": 0.0}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 0, "context": 0}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.70741206407547, "precision": 0.9306702515844056, "recall": 0.9446393762183236, "f1": 0.9376027861081552, "pr_auc_ap": 0.9101929240042255, "localization_denominator": 5130, "mrr": 0.9280748166713079, "gated_mrr": 0.901727157399672, "top1": 0.8859649122807017, "gated_top1": 0.8758284600389864, "top3": 0.979337231968811, "gated_top3": 0.9372319688109162, "top5": 0.9935672514619883, "gated_top5": 0.9421052631578948}, "optimizer_updates": 7680}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 12, "losses": {"detection": 0.010769866206857031, "localization": 0.012116245530966371, "representation": 0.0, "relation": 0.0, "logits": 0.0, "context": 0.0}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 0, "context": 0}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.949167013168335, "precision": 0.9322886438382666, "recall": 0.9393762183235868, "f1": 0.9358190115545199, "pr_auc_ap": 0.9086202774258919, "localization_denominator": 5130, "mrr": 0.9276987221139269, "gated_mrr": 0.8931585135678702, "top1": 0.8818713450292398, "gated_top1": 0.865692007797271, "top3": 0.9834307992202729, "gated_top3": 0.9276803118908382, "top5": 0.9925925925925926, "gated_top5": 0.9358674463937622}, "optimizer_updates": 8320}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 13, "losses": {"detection": 0.0049427395565936364, "localization": 0.00579810306668208, "representation": 0.0, "relation": 0.0, "logits": 0.0, "context": 0.0}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 0, "context": 0}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.20344050228595734, "precision": 0.9321936227429889, "recall": 0.9460038986354776, "f1": 0.9390479876160991, "pr_auc_ap": 0.9105629036609497, "localization_denominator": 5130, "mrr": 0.9140372536278969, "gated_mrr": 0.8874632569077013, "top1": 0.8576998050682261, "gated_top1": 0.8495126705653021, "top3": 0.9814814814814815, "gated_top3": 0.9337231968810916, "top5": 0.99317738791423, "gated_top5": 0.9430799220272904}, "optimizer_updates": 8960}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 14, "losses": {"detection": 0.0027720568275983477, "localization": 0.004445212567911969, "representation": 0.0, "relation": 0.0, "logits": 0.0, "context": 0.0}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 0, "context": 0}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9897651672363281, "precision": 0.9329608938547486, "recall": 0.9440545808966861, "f1": 0.9384749539773278, "pr_auc_ap": 0.9163292346887643, "localization_denominator": 5130, "mrr": 0.9154360438132368, "gated_mrr": 0.8860291159998763, "top1": 0.8606237816764133, "gated_top1": 0.8495126705653021, "top3": 0.9814814814814815, "gated_top3": 0.9309941520467836, "top5": 0.991812865497076, "gated_top5": 0.939766081871345}, "optimizer_updates": 9600}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 15, "losses": {"detection": 0.010893501803898573, "localization": 0.02469151319777458, "representation": 0.0, "relation": 0.0, "logits": 0.0, "context": 0.0}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 0, "context": 0}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9747421741485596, "precision": 0.9307083574599498, "recall": 0.9399610136452242, "f1": 0.9353118029289109, "pr_auc_ap": 0.9129245568802822, "localization_denominator": 5130, "mrr": 0.912921578637953, "gated_mrr": 0.8839390142021721, "top1": 0.8578947368421053, "gated_top1": 0.8483430799220273, "top3": 0.9736842105263158, "gated_top3": 0.9259259259259259, "top5": 0.9912280701754386, "gated_top5": 0.935672514619883}, "optimizer_updates": 10240}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 16, "losses": {"detection": 0.00664285977564862, "localization": 0.007238393274673865, "representation": 0.0, "relation": 0.0, "logits": 0.0, "context": 0.0}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 0, "context": 0}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.7509865164756775, "precision": 0.926591473905563, "recall": 0.9448343079922027, "f1": 0.935623974519834, "pr_auc_ap": 0.9075419656793113, "localization_denominator": 5130, "mrr": 0.9304219654073456, "gated_mrr": 0.8991545221077384, "top1": 0.8923976608187134, "gated_top1": 0.8730994152046784, "top3": 0.9769980506822612, "gated_top3": 0.9358674463937622, "top5": 0.9879142300194932, "gated_top5": 0.9391812865497076}, "optimizer_updates": 10880}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 17, "losses": {"detection": 0.002025157096117862, "localization": 0.003225826597965527, "representation": 0.0, "relation": 0.0, "logits": 0.0, "context": 0.0}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 0, "context": 0}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.938745379447937, "precision": 0.9305368481816433, "recall": 0.9426900584795321, "f1": 0.93657402924373, "pr_auc_ap": 0.9099352530946961, "localization_denominator": 5130, "mrr": 0.9133643522386212, "gated_mrr": 0.8873961137411429, "top1": 0.8651072124756335, "gated_top1": 0.8541910331384016, "top3": 0.9666666666666667, "gated_top3": 0.9280701754385965, "top5": 0.9894736842105263, "gated_top5": 0.937037037037037}, "optimizer_updates": 11520}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 18, "losses": {"detection": 0.00693967175778482, "localization": 0.002379654758810102, "representation": 0.0, "relation": 0.0, "logits": 0.0, "context": 0.0}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 0, "context": 0}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.8654577732086182, "precision": 0.9273283610633009, "recall": 0.945224171539961, "f1": 0.9361907520030891, "pr_auc_ap": 0.9127154518766026, "localization_denominator": 5130, "mrr": 0.9101662334849469, "gated_mrr": 0.8851633713914415, "top1": 0.8557504873294347, "gated_top1": 0.8460038986354775, "top3": 0.9715399610136453, "gated_top3": 0.9319688109161793, "top5": 0.9916179337231968, "gated_top5": 0.9415204678362573}, "optimizer_updates": 12160}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 19, "losses": {"detection": 0.010733261696765722, "localization": 0.006537995800373507, "representation": 0.0, "relation": 0.0, "logits": 0.0, "context": 0.0}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 0, "context": 0}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.011744307354092598, "precision": 0.9278013092029265, "recall": 0.9393762183235868, "f1": 0.9335528864781093, "pr_auc_ap": 0.9181420194432023, "localization_denominator": 5130, "mrr": 0.9167897366873975, "gated_mrr": 0.8836815804944459, "top1": 0.8664717348927875, "gated_top1": 0.8489278752436648, "top3": 0.9725146198830409, "gated_top3": 0.9251461988304094, "top5": 0.9933723196881091, "gated_top5": 0.935672514619883}, "optimizer_updates": 12800}
+{
+  "windows": 10230,
+  "positive": 5130,
+  "threshold": 0.20344050228595734,
+  "precision": 0.9593859308200544,
+  "recall": 0.9623781676413256,
+  "f1": 0.9608797197353056,
+  "pr_auc_ap": 0.9583946249219965,
+  "localization_denominator": 5130,
+  "mrr": 0.9336352525533811,
+  "gated_mrr": 0.9022289520096538,
+  "top1": 0.889083820662768,
+  "gated_top1": 0.8608187134502924,
+  "top3": 0.9771929824561404,
+  "gated_top3": 0.9436647173489279,
+  "top5": 0.9949317738791423,
+  "gated_top5": 0.9604288499025341,
+  "independent_events": 30,
+  "detected_events": 30,
+  "event_recall": 1.0,
+  "forward_seconds": 0.7641923949122429,
+  "parameters": 50178,
+  "batch_size": 16,
+  "device": "cuda",
+  "checkpoint_epoch": 13,
+  "smoke_limit_per_group": 0,
+  "protocol": "re2ob",
+  "split_strategy": "re2ob_case_stratified_v1",
+  "kpi_normalization": "service-zscore",
+  "source_windows": "d235a7b620fb987f521e82e6719c95119d374cb1b9bd24529384c057b2e96102",
+  "source_manifest_sha256": "9f503ba3b5ba0b6852a215cd50c5b0cd9857b16af572f1f361e448466176a304",
+  "min_validation_f1": 0.995,
+  "context_localization": true,
+  "lambda_context": 0
+}
+
+Training and testing Student context
+Checking graph/node alignment for 10,230 training windows
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 0, "losses": {"detection": 0.16598996113774567, "localization": 0.22887442240781775, "representation": 0.0, "relation": 0.0, "logits": 0.8205476138859236, "context": 0.27683453340800745}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 5130, "context": 10230}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.17108240723609924, "precision": 0.9180454020777222, "recall": 0.930214424951267, "f1": 0.9240898528272656, "pr_auc_ap": 0.9682441974263212, "localization_denominator": 5130, "mrr": 0.9443484482811968, "gated_mrr": 0.8904794393390884, "top1": 0.9105263157894737, "gated_top1": 0.8645224171539961, "top3": 0.9801169590643275, "gated_top3": 0.9196881091617933, "top5": 0.9923976608187135, "gated_top5": 0.9290448343079922}, "optimizer_updates": 640}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 1, "losses": {"detection": 0.08574566404978842, "localization": 0.06708370447553563, "representation": 0.0, "relation": 0.0, "logits": 0.1894715286891174, "context": 0.1439299518237016}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 5130, "context": 10230}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.6642903685569763, "precision": 0.9206016755521707, "recall": 0.942495126705653, "f1": 0.9314197649778463, "pr_auc_ap": 0.9775639250139541, "localization_denominator": 5130, "mrr": 0.9575847024969831, "gated_mrr": 0.9110769980506822, "top1": 0.9319688109161793, "gated_top1": 0.8918128654970761, "top3": 0.9799220272904483, "gated_top3": 0.9280701754385965, "top5": 0.9927875243664718, "gated_top5": 0.9391812865497076}, "optimizer_updates": 1280}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 2, "losses": {"detection": 0.0613496158727675, "localization": 0.036999517704010464, "representation": 0.0, "relation": 0.0, "logits": 0.11255547563045251, "context": 0.12482557542629373}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 5130, "context": 10230}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.753717839717865, "precision": 0.9295145631067961, "recall": 0.9331384015594542, "f1": 0.9313229571984436, "pr_auc_ap": 0.978955146155311, "localization_denominator": 5130, "mrr": 0.9580361397320463, "gated_mrr": 0.9079896500510536, "top1": 0.9319688109161793, "gated_top1": 0.8918128654970761, "top3": 0.980896686159844, "gated_top3": 0.9216374269005848, "top5": 0.9951267056530214, "gated_top5": 0.9307992202729045}, "optimizer_updates": 1920}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 3, "losses": {"detection": 0.04177446020968515, "localization": 0.021900051302531903, "representation": 0.0, "relation": 0.0, "logits": 0.07728749799576623, "context": 0.11449947140433571}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 5130, "context": 10230}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.22039936482906342, "precision": 0.9266985645933015, "recall": 0.9438596491228071, "f1": 0.935200386286818, "pr_auc_ap": 0.9739631712695441, "localization_denominator": 5130, "mrr": 0.9314814814814815, "gated_mrr": 0.8964923883783533, "top1": 0.8886939571150098, "gated_top1": 0.8680311890838207, "top3": 0.971150097465887, "gated_top3": 0.9198830409356725, "top5": 0.9900584795321637, "gated_top5": 0.9382066276803119}, "optimizer_updates": 2560}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 4, "losses": {"detection": 0.02378328375883955, "localization": 0.01463953145938379, "representation": 0.0, "relation": 0.0, "logits": 0.057980353008936655, "context": 0.10611517606767391}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 5130, "context": 10230}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.949108362197876, "precision": 0.930178432893716, "recall": 0.9348927875243664, "f1": 0.9325296519541124, "pr_auc_ap": 0.9743309851655596, "localization_denominator": 5130, "mrr": 0.951793217611931, "gated_mrr": 0.9078255824747052, "top1": 0.916374269005848, "gated_top1": 0.8886939571150098, "top3": 0.9853801169590644, "gated_top3": 0.9253411306042885, "top5": 0.9941520467836257, "gated_top5": 0.9319688109161793}, "optimizer_updates": 3200}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 5, "losses": {"detection": 0.020235304291755414, "localization": 0.008019051792032446, "representation": 0.0, "relation": 0.0, "logits": 0.03859279667914366, "context": 0.09885122314867502}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 5130, "context": 10230}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9377291202545166, "precision": 0.9285575992255566, "recall": 0.9348927875243664, "f1": 0.9317144244779019, "pr_auc_ap": 0.9711443163450325, "localization_denominator": 5130, "mrr": 0.9551237662056374, "gated_mrr": 0.9121959992574028, "top1": 0.9253411306042885, "gated_top1": 0.8970760233918129, "top3": 0.9842105263157894, "gated_top3": 0.9245614035087719, "top5": 0.9941520467836257, "gated_top5": 0.9315789473684211}, "optimizer_updates": 3840}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 6, "losses": {"detection": 0.014365929185758962, "localization": 0.0035576910699988587, "representation": 0.0, "relation": 0.0, "logits": 0.024649911873917626, "context": 0.09364788248654335}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 5130, "context": 10230}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.8396584987640381, "precision": 0.9277936962750717, "recall": 0.9467836257309942, "f1": 0.9371924746743849, "pr_auc_ap": 0.976957088548743, "localization_denominator": 5130, "mrr": 0.9522169621584826, "gated_mrr": 0.9174756335282652, "top1": 0.9167641325536062, "gated_top1": 0.895906432748538, "top3": 0.9869395711500974, "gated_top3": 0.9380116959064327, "top5": 0.9927875243664718, "gated_top5": 0.9428849902534113}, "optimizer_updates": 4480}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 7, "losses": {"detection": 0.01570570537314495, "localization": 0.006132538634481806, "representation": 0.0, "relation": 0.0, "logits": 0.030217739914205347, "context": 0.09131912735025903}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 5130, "context": 10230}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.37653088569641113, "precision": 0.9275895450145208, "recall": 0.9339181286549708, "f1": 0.930743079164643, "pr_auc_ap": 0.9718618380607402, "localization_denominator": 5130, "mrr": 0.9471611126581887, "gated_mrr": 0.9039803985271821, "top1": 0.9099415204678363, "gated_top1": 0.8838206627680312, "top3": 0.9834307992202729, "gated_top3": 0.9222222222222223, "top5": 0.9916179337231968, "gated_top5": 0.9290448343079922}, "optimizer_updates": 5120}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 8, "losses": {"detection": 0.009783993662489004, "localization": 0.006152427820992261, "representation": 0.0, "relation": 0.0, "logits": 0.02617149331172239, "context": 0.08678994177024035}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 5130, "context": 10230}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9862403273582458, "precision": 0.9277957706229758, "recall": 0.949317738791423, "f1": 0.9384333750843048, "pr_auc_ap": 0.926933823343273, "localization_denominator": 5130, "mrr": 0.9556750672978743, "gated_mrr": 0.9219896964633807, "top1": 0.9230019493177388, "gated_top1": 0.901364522417154, "top3": 0.9865497076023392, "gated_top3": 0.9407407407407408, "top5": 0.9927875243664718, "gated_top5": 0.9456140350877194}, "optimizer_updates": 5760}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 9, "losses": {"detection": 0.012645900272454878, "localization": 0.00936547210225342, "representation": 0.0, "relation": 0.0, "logits": 0.03118353234440611, "context": 0.08449839628861447}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 5130, "context": 10230}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.8664699196815491, "precision": 0.9281703775411423, "recall": 0.9345029239766082, "f1": 0.9313258863525984, "pr_auc_ap": 0.968531079960515, "localization_denominator": 5130, "mrr": 0.9487730901327392, "gated_mrr": 0.9021542281630002, "top1": 0.9130604288499026, "gated_top1": 0.8789473684210526, "top3": 0.9842105263157894, "gated_top3": 0.9241715399610136, "top5": 0.9941520467836257, "gated_top5": 0.9309941520467836}, "optimizer_updates": 6400}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 10, "losses": {"detection": 0.010546632660115199, "localization": 0.004592515632667718, "representation": 0.0, "relation": 0.0, "logits": 0.021107606052366116, "context": 0.0825839249823217}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 5130, "context": 10230}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9780462980270386, "precision": 0.9312475859405176, "recall": 0.9399610136452242, "f1": 0.9355840124175397, "pr_auc_ap": 0.956963937636907, "localization_denominator": 5130, "mrr": 0.9515754805082292, "gated_mrr": 0.9063979533570176, "top1": 0.92046783625731, "gated_top1": 0.8853801169590644, "top3": 0.9836257309941521, "gated_top3": 0.9280701754385965, "top5": 0.9925925925925926, "gated_top5": 0.9348927875243664}, "optimizer_updates": 7040}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 11, "losses": {"detection": 0.008384619916031663, "localization": 0.004037749774263039, "representation": 0.0, "relation": 0.0, "logits": 0.02356928176783047, "context": 0.0794254746022229}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 5130, "context": 10230}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9587451815605164, "precision": 0.9233978005309064, "recall": 0.949317738791423, "f1": 0.9361783929257977, "pr_auc_ap": 0.9209688355416072, "localization_denominator": 5130, "mrr": 0.9352932485534825, "gated_mrr": 0.9093404034778304, "top1": 0.8947368421052632, "gated_top1": 0.8844054580896686, "top3": 0.978167641325536, "gated_top3": 0.9319688109161793, "top5": 0.99317738791423, "gated_top5": 0.9450292397660819}, "optimizer_updates": 7680}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 12, "losses": {"detection": 0.0037743852268171374, "localization": 0.002985993605033326, "representation": 0.0, "relation": 0.0, "logits": 0.01792686361285992, "context": 0.07507480853842617}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 5130, "context": 10230}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.7005087733268738, "precision": 0.9274285714285714, "recall": 0.9491228070175438, "f1": 0.938150289017341, "pr_auc_ap": 0.9167534668390511, "localization_denominator": 5130, "mrr": 0.9453709892013985, "gated_mrr": 0.9169614622977196, "top1": 0.9083820662768031, "gated_top1": 0.8953216374269006, "top3": 0.9851851851851852, "gated_top3": 0.9387914230019493, "top5": 0.99317738791423, "gated_top5": 0.9450292397660819}, "optimizer_updates": 8320}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 13, "losses": {"detection": 0.006447656377006748, "localization": 0.004140516658534056, "representation": 0.0, "relation": 0.0, "logits": 0.019692535018683392, "context": 0.07246187035420423}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 5130, "context": 10230}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.8297067880630493, "precision": 0.9313989239046887, "recall": 0.9448343079922027, "f1": 0.938068511708922, "pr_auc_ap": 0.9281265905025299, "localization_denominator": 5130, "mrr": 0.9337264527761604, "gated_mrr": 0.9012679144550491, "top1": 0.8871345029239766, "gated_top1": 0.8717348927875244, "top3": 0.9773879142300195, "gated_top3": 0.9265107212475634, "top5": 0.9943469785575049, "gated_top5": 0.9423001949317739}, "optimizer_updates": 8960}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 14, "losses": {"detection": 0.012053729009310319, "localization": 0.0014421961693504015, "representation": 0.0, "relation": 0.0, "logits": 0.016125090636828546, "context": 0.07200969880044401}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 5130, "context": 10230}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.935604453086853, "precision": 0.9238655781279665, "recall": 0.9485380116959065, "f1": 0.9360392420890642, "pr_auc_ap": 0.9434182597736022, "localization_denominator": 5130, "mrr": 0.9442381486825931, "gated_mrr": 0.9141371245172415, "top1": 0.9122807017543859, "gated_top1": 0.8968810916179337, "top3": 0.9688109161793372, "gated_top3": 0.9226120857699805, "top5": 0.9927875243664718, "gated_top5": 0.9438596491228071}, "optimizer_updates": 9600}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 15, "losses": {"detection": 0.004453414188154328, "localization": 0.003579557821840037, "representation": 0.0, "relation": 0.0, "logits": 0.013896607108753208, "context": 0.06752894434528034}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 5130, "context": 10230}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.8194339275360107, "precision": 0.9256229788852958, "recall": 0.9485380116959065, "f1": 0.9369404062770771, "pr_auc_ap": 0.9453995723574745, "localization_denominator": 5130, "mrr": 0.9477493185826519, "gated_mrr": 0.9182594674115141, "top1": 0.9144249512670566, "gated_top1": 0.8994152046783626, "top3": 0.9803118908382066, "gated_top3": 0.9346978557504874, "top5": 0.9937621832358674, "gated_top5": 0.9460038986354776}, "optimizer_updates": 10240}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 16, "losses": {"detection": 0.006845059098130702, "localization": 0.0020277572893913107, "representation": 0.0, "relation": 0.0, "logits": 0.01739029099735986, "context": 0.06646020235102314}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 5130, "context": 10230}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9588241577148438, "precision": 0.9306569343065694, "recall": 0.9444444444444444, "f1": 0.9375, "pr_auc_ap": 0.9265939862332, "localization_denominator": 5130, "mrr": 0.9540313958296415, "gated_mrr": 0.9147476153908902, "top1": 0.9251461988304094, "gated_top1": 0.8978557504873295, "top3": 0.9768031189083821, "gated_top3": 0.9263157894736842, "top5": 0.9916179337231968, "gated_top5": 0.9395711500974658}, "optimizer_updates": 10880}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 17, "losses": {"detection": 0.006557410841736516, "localization": 0.0017321313627440406, "representation": 0.0, "relation": 0.0, "logits": 0.016217426098084357, "context": 0.0674466424731798}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 5130, "context": 10230}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9844357967376709, "precision": 0.9303749043611323, "recall": 0.9481481481481482, "f1": 0.9391774473836648, "pr_auc_ap": 0.9509601234061232, "localization_denominator": 5130, "mrr": 0.9527066965955855, "gated_mrr": 0.9182928069331576, "top1": 0.9230019493177388, "gated_top1": 0.9005847953216374, "top3": 0.9791423001949318, "gated_top3": 0.9319688109161793, "top5": 0.991812865497076, "gated_top5": 0.9428849902534113}, "optimizer_updates": 11520}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 18, "losses": {"detection": 0.00812857469596024, "localization": 0.0019793647540486637, "representation": 0.0, "relation": 0.0, "logits": 0.01032615756798335, "context": 0.0653929382628185}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 5130, "context": 10230}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.9460474848747253, "precision": 0.9326082734511556, "recall": 0.9360623781676414, "f1": 0.9343321334760191, "pr_auc_ap": 0.9510353165180467, "localization_denominator": 5130, "mrr": 0.9426678719807375, "gated_mrr": 0.902547818761269, "top1": 0.9099415204678363, "gated_top1": 0.8855750487329435, "top3": 0.9717348927875243, "gated_top3": 0.9146198830409357, "top5": 0.9912280701754386, "gated_top5": 0.9306042884990253}, "optimizer_updates": 12160}
+/home/fan/experiment/microservice-distill/.venv/lib/python3.12/site-packages/torch_geometric/utils/_scatter.py:91: UserWarning: The usage of `scatter(reduce='max')` can be accelerated via the 'torch-scatter' package, but it was not found
+  warnings.warn(
+{"epoch": 19, "losses": {"detection": 0.007062313749741735, "localization": 0.0016519354505094514, "representation": 0.0, "relation": 0.0, "logits": 0.01182111220758932, "context": 0.06295734669135579}, "counts": {"detection": 10230, "localization": 5130, "representation": 0, "relation": 0, "logits": 5130, "context": 10230}, "validation": {"windows": 10230, "positive": 5130, "threshold": 0.7915737628936768, "precision": 0.9301969783897495, "recall": 0.9481481481481482, "f1": 0.9390867844386523, "pr_auc_ap": 0.9511257716469703, "localization_denominator": 5130, "mrr": 0.9449848386398093, "gated_mrr": 0.9143899099600854, "top1": 0.9142300194931774, "gated_top1": 0.8976608187134503, "top3": 0.9715399610136453, "gated_top3": 0.9247563352826511, "top5": 0.9906432748538012, "gated_top5": 0.9415204678362573}, "optimizer_updates": 12800}
+{
+  "windows": 10230,
+  "positive": 5130,
+  "threshold": 0.9844357967376709,
+  "precision": 0.9595822858247921,
+  "recall": 0.9672514619883041,
+  "f1": 0.9634016114940297,
+  "pr_auc_ap": 0.9708012439448237,
+  "localization_denominator": 5130,
+  "mrr": 0.9266745567622762,
+  "gated_mrr": 0.8967924440731457,
+  "top1": 0.8834307992202729,
+  "gated_top1": 0.8543859649122807,
+  "top3": 0.9571150097465887,
+  "gated_top3": 0.9272904483430799,
+  "top5": 0.9951267056530214,
+  "gated_top5": 0.9645224171539961,
+  "independent_events": 30,
+  "detected_events": 30,
+  "event_recall": 1.0,
+  "forward_seconds": 0.7656983477063477,
+  "parameters": 50178,
+  "batch_size": 16,
+  "device": "cuda",
+  "checkpoint_epoch": 17,
+  "smoke_limit_per_group": 0,
+  "protocol": "re2ob",
+  "split_strategy": "re2ob_case_stratified_v1",
+  "kpi_normalization": "service-zscore",
+  "source_windows": "d235a7b620fb987f521e82e6719c95119d374cb1b9bd24529384c057b2e96102",
+  "source_manifest_sha256": "9f503ba3b5ba0b6852a215cd50c5b0cd9857b16af572f1f361e448466176a304",
+  "min_validation_f1": 0.995,
+  "context_localization": true,
+  "lambda_context": 1.0
+}
+Comparison table: artifacts/re2ob-comparison.OO1AHh/students/comparison.csv
+Comparison table: artifacts/re2ob-comparison.OO1AHh/comparison.csv

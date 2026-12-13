@@ -1,7 +1,7 @@
 {
   "app": "RE2OB",
   "protocol": "re2ob",
-  "data_root": "/home/fan/experiment/data",
+  "data_root": "/data/fan/experiment/data",
   "window_seconds": 10,
   "slice_seconds": 1,
   "stride_seconds": 1,

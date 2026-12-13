@@ -14,7 +14,7 @@ From the repository root, point to the directory containing
 subsets. The server can use its existing Python environment.
 
 ```bash
-DATA_ROOT="/home/fan/experiment/data" DEVICE=cuda EPOCHS=20 BATCH_SIZE=16 \
+DATA_ROOT="/data/fan/experiment/data" DEVICE=cuda EPOCHS=20 BATCH_SIZE=16 \
   bash scripts/compare_re2ob.sh
 ```
 

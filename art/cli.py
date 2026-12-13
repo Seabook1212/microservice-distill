@@ -77,11 +77,12 @@ def predict(model, dataset, batch_size, device, top_services):
         elapsed += time.perf_counter() - started
         error, _ = deviations(forecast, batch.x)
         sld, suspiciousness = diagnose(error.reshape(-1, model.services, model.channels), top_services)
-        if not torch.isfinite(sld).all():
-            raise ValueError('Nonfinite ART deviation')
+        scores = sld.sum(1)
+        if not (torch.isfinite(scores).all() and torch.isfinite(suspiciousness).all()):
+            raise ValueError('Nonfinite ART anomaly score or service ranking')
         order = suspiciousness.argsort(dim=1, descending=True, stable=True)
         for row, score, ranking, vector in zip(dataset.rows[offset:offset + len(sld)],
-                                               sld.sum(1).tolist(), order.tolist(), sld.tolist(), strict=True):
+                                               scores.tolist(), order.tolist(), sld.tolist(), strict=True):
             rows.append(dict(y=row['y'], target=row['target'], probability=score, ranking=ranking,
                              sld=vector, event_ids=row['event_ids'],
                              window_id=f"{row['run']}:{row['end']:.3f}"))
