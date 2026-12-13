@@ -1,0 +1,26 @@
+{
+  "model": {
+    "degree": 5,
+    "latent": 10,
+    "metric_embedding": 8,
+    "log_embedding": 32,
+    "trace_embedding": 8,
+    "classifier_hidden": 128,
+    "lambda_time": 1.0
+  },
+  "orthogonal_weight_by_app": {
+    "TT": 0.2,
+    "SN": 0.5,
+    "RE2OB": 0.5
+  },
+  "training": {
+    "lr": 0.001,
+    "weight_decay": 0.0005,
+    "abnormal_weight": 96.0,
+    "label_fraction": 0.5,
+    "unlabeled_weight": 0.01,
+    "anomaly_margin": 1.0,
+    "reconstruction_weight_floor": 0.01,
+    "reconstruction_decay_epochs": 1
+  }
+}

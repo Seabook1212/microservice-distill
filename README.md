@@ -183,3 +183,8 @@ RE2-OB window manifest.
 
 See the [STAR adaptation](star/README.md) for anomaly detection, fault triage
 and service ranking on the same TT, SN and RE2-OB windows as the Teacher.
+
+## OrEdge baseline
+
+See the [OrEdge adaptation](oredge/README.md) for detection-only comparisons on
+TT, SN and RE2-OB using shared window manifests and validation-selected thresholds.
