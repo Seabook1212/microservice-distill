@@ -41,10 +41,12 @@ def deviations(prediction, x):
     return (prediction - target).square() * observed, observed
 
 
-def diagnose(ild, top_services):
+def diagnose(ild, top_services, *, weighted=True):
     strength = ild.sum(-1)
     top = strength.topk(min(top_services, ild.size(1)), dim=1).indices
     selected = ild.gather(1, top[..., None].expand(-1, -1, ild.size(-1)))
-    sld = (selected * strength.gather(1, top).unsqueeze(-1)).sum(1)
+    if weighted:
+        selected = selected * strength.gather(1, top).unsqueeze(-1)
+    sld = selected.sum(1)
     similarity = F.cosine_similarity(ild, sld.unsqueeze(1), dim=-1)
     return sld, similarity

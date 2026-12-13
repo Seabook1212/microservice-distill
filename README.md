@@ -178,3 +178,8 @@ See the [TVDiag TT/SN adaptation](tvdiag/README.md) for Jaeger instance graphs, 
 See [the Online Boutique adapter and server commands](docs/RE2OB.md) to run
 Teacher, both Students, Eadro, MODIFy and ART on a shared, case-stratified
 RE2-OB window manifest.
+
+## STAR baseline
+
+See the [STAR adaptation](star/README.md) for anomaly detection, fault triage
+and service ranking on the same TT, SN and RE2-OB windows as the Teacher.

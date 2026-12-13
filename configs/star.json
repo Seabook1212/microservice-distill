@@ -1,0 +1,13 @@
+{
+  "model": {
+    "heads": 2,
+    "transformer_layers": 1,
+    "hidden": 32,
+    "gru_layers": 1,
+    "graph_hidden": 64,
+    "graph_output": 32,
+    "graph_layers": 2,
+    "dropout": 0.3,
+    "max_degree": 100
+  }
+}

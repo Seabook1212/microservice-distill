@@ -5,6 +5,7 @@ import json
 import time
 from collections import defaultdict
 from pathlib import Path
+from typing import Callable, NamedTuple
 
 import numpy as np
 import torch
@@ -18,6 +19,15 @@ from teacher.data import dump
 from .data import PrefixGraphs, Windows, prepare
 from .model import ART, deviations, diagnose
 from .triage import fit_tree, predict_type
+
+
+class ForecastMethod(NamedTuple):
+    name: str
+    model: type[torch.nn.Module]
+    score: Callable
+
+
+ART_METHOD = ForecastMethod('art', ART, diagnose)
 
 
 def evt_threshold(scores, risk=.01, level=.95):
@@ -58,12 +68,12 @@ def forecast_epoch(model, loader, device, optimizer=None):
             total += float(loss.detach()) * count
             observed += count
     if not observed:
-        raise ValueError('ART normal windows must contain observed targets')
+        raise ValueError('Normal forecast windows must contain observed targets')
     return total / observed
 
 
 @torch.no_grad()
-def predict(model, dataset, batch_size, device, top_services):
+def predict(model, dataset, batch_size, device, top_services, method=ART_METHOD):
     model.eval()
     elapsed, offset, rows = 0., 0, []
     for batch in DataLoader(dataset, batch_size=batch_size):
@@ -76,10 +86,12 @@ def predict(model, dataset, batch_size, device, top_services):
             torch.cuda.synchronize(device)
         elapsed += time.perf_counter() - started
         error, _ = deviations(forecast, batch.x)
-        sld, suspiciousness = diagnose(error.reshape(-1, model.services, model.channels), top_services)
+        sld, suspiciousness = method.score(
+            error.reshape(-1, model.services, model.channels), top_services
+        )
         scores = sld.sum(1)
         if not (torch.isfinite(scores).all() and torch.isfinite(suspiciousness).all()):
-            raise ValueError('Nonfinite ART anomaly score or service ranking')
+            raise ValueError(f'Nonfinite {method.name.upper()} anomaly score or service ranking')
         order = suspiciousness.argsort(dim=1, descending=True, stable=True)
         for row, score, ranking, vector in zip(dataset.rows[offset:offset + len(sld)],
                                                scores.tolist(), order.tolist(), sld.tolist(), strict=True):
@@ -103,19 +115,19 @@ def fit_triage(rows, fault_types, max_clusters):
     return tree, events
 
 
-def train(args, graphs, device):
+def train(args, graphs, device, method=ART_METHOD, model_options=None):
     out = Path(args.output)
     out.mkdir(parents=True, exist_ok=True)
     if (out / 'best.pt').exists():
-        raise FileExistsError('Use a fresh ART model directory')
+        raise FileExistsError(f'Use a fresh {method.name.upper()} model directory')
     torch.manual_seed(args.seed)
     train_normal = Windows(graphs, 'train', label=0)
     val_normal = Windows(graphs, 'val', label=0)
     if not len(train_normal) or not len(val_normal):
-        raise ValueError('ART needs known-normal windows in both train and validation')
+        raise ValueError(f'{method.name.upper()} needs known-normal windows in train and validation')
     meta = train_normal.source.meta
-    model_config = dict(services=len(meta['services']), channels=len(meta['features']))
-    model = ART(**model_config).to(device)
+    model_config = dict(services=len(meta['services']), channels=len(meta['features']), **(model_options or {}))
+    model = method.model(**model_config).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
     loader = DataLoader(train_normal, batch_size=args.batch_size, shuffle=True,
                         generator=torch.Generator().manual_seed(args.seed))
@@ -133,17 +145,17 @@ def train(args, graphs, device):
         history.append(entry)
         print(json.dumps(entry), flush=True)
     model.load_state_dict(weights)
-    val_rows, _ = predict(model, Windows(graphs, 'val'), args.batch_size, device, args.top_services)
-    evt, method = evt_threshold([row['probability'] for row in val_rows if row['y'] == 0],
-                                args.risk, args.tail_level)
+    val_rows, _ = predict(model, Windows(graphs, 'val'), args.batch_size, device, args.top_services, method)
+    evt, evt_method = evt_threshold([row['probability'] for row in val_rows if row['y'] == 0],
+                                    args.risk, args.tail_level)
     threshold = evt if args.threshold_policy == 'evt' else threshold_from(val_rows)
     fault_types = graphs.meta['fault_types']
     positives, _ = predict(model, Windows(graphs, 'train', label=1), args.batch_size, device,
-                           args.top_services)
+                           args.top_services, method)
     tree, triage_events = fit_triage(positives, fault_types, args.max_clusters)
-    torch.save(dict(kind='art', model=weights, model_config=model_config, epoch=selected_epoch,
+    torch.save(dict(kind=method.name, model=weights, model_config=model_config, epoch=selected_epoch,
                     metadata=meta, graph_metadata=graphs.meta, threshold=threshold,
-                    evt_threshold=evt, evt_method=method, threshold_policy=args.threshold_policy,
+                    evt_threshold=evt, evt_method=evt_method, threshold_policy=args.threshold_policy,
                     seed=args.seed, batch_size=args.batch_size, top_services=args.top_services,
                     triage_tree=tree, triage_events=triage_events, validation=metrics(val_rows, threshold)),
                out / 'best.pt')
@@ -155,17 +167,17 @@ def train(args, graphs, device):
                                      parameters=sum(p.numel() for p in model.parameters())))
 
 
-def evaluate(args, graphs, device):
+def evaluate(args, graphs, device, method=ART_METHOD):
     started = time.perf_counter()
     state = torch.load(args.checkpoint, map_location='cpu', weights_only=True)
     dataset = Windows(graphs, args.split)
-    if (state.get('kind') != 'art' or state['metadata'] != dataset.source.meta
+    if (state.get('kind') != method.name or state['metadata'] != dataset.source.meta
             or state['graph_metadata'] != graphs.meta):
-        raise ValueError('ART checkpoint, node features and prefix graph cache must match')
-    model = ART(**state['model_config']).to(device)
+        raise ValueError(f'{method.name.upper()} checkpoint, node features and prefix graph cache must match')
+    model = method.model(**state['model_config']).to(device)
     model.load_state_dict(state['model'])
     batch_size = args.batch_size or state['batch_size']
-    rows, elapsed = predict(model, dataset, batch_size, device, state['top_services'])
+    rows, elapsed = predict(model, dataset, batch_size, device, state['top_services'], method)
     threshold = state['threshold']
     report = metrics(rows, threshold)
     report['fixed_evt'] = metrics(rows, state['evt_threshold'])
@@ -193,7 +205,7 @@ def evaluate(args, graphs, device):
                 types.append(actual)
                 predicted_types.append(predicted)
                 correct_alerts += int(row['alert'] and actual == predicted)
-    report.update(model='art', split=args.split, device=str(device), epoch=state['epoch'],
+    report.update(model=method.name, split=args.split, device=str(device), epoch=state['epoch'],
                   threshold_policy=state['threshold_policy'], evt_method=state['evt_method'],
                   source_windows=graphs.meta['source_windows'], split_audit=state['metadata'].get('split_audit'),
                   smoke_limit_per_group=state['metadata']['smoke_limit_per_group'], seed=state['seed'],
@@ -214,8 +226,8 @@ def evaluate(args, graphs, device):
     print(json.dumps(report, indent=2))
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+def main(method=ART_METHOD):
+    parser = argparse.ArgumentParser(description=f'Prepare, train and evaluate {method.name.upper()}.')
     commands = parser.add_subparsers(dest='command', required=True)
     prep = commands.add_parser('prepare')
     prep.add_argument('--data-root')
@@ -225,7 +237,7 @@ def main():
         command.add_argument('--cache', required=True, help='Teacher feature cache')
         command.add_argument('--output', required=True)
     for command in (fit, test):
-        command.add_argument('--graphs', required=True, help='Prepared ART prefix graphs')
+        command.add_argument('--graphs', required=True, help='Prepared history-only call graphs')
         command.add_argument('--device', choices=('auto', 'cpu', 'cuda'), default='auto')
         command.add_argument('--threads', type=int, default=2)
     fit.add_argument('--epochs', type=int, default=20)
@@ -237,6 +249,8 @@ def main():
     fit.add_argument('--threshold-policy', choices=('evt', 'validation-f1'), default='evt')
     fit.add_argument('--risk', type=float, default=.01)
     fit.add_argument('--tail-level', type=float, default=.95)
+    if method != ART_METHOD:
+        fit.add_argument('--config', help='JSON model settings')
     test.add_argument('--checkpoint', required=True)
     test.add_argument('--split', choices=('val', 'test'), default='test')
     test.add_argument('--batch-size', type=int)
@@ -254,11 +268,13 @@ def main():
         if (min(args.epochs, args.top_services, args.max_clusters) < 1 or not 0 < args.lr
                 or not 0 < args.risk < 1 or not 0 < args.tail_level < 1):
             parser.error('Check epochs, top services, cluster limit, learning rate and EVT parameters')
-        train(args, graphs, device)
+        config_path = getattr(args, 'config', None)
+        model_options = json.loads(Path(config_path).read_text())['model'] if config_path else None
+        train(args, graphs, device, method, model_options)
     else:
         if args.top_k < 1:
             parser.error('--top-k must be positive')
-        evaluate(args, graphs, device)
+        evaluate(args, graphs, device, method)
 
 
 if __name__ == '__main__':
