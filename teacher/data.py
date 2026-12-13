@@ -14,6 +14,7 @@ import ijson
 import numpy as np
 import torch
 from torch_geometric.data import Data
+from . import re2ob
 from .log_features import LogFeatures, log_tokens
 from .normalization import KPI_NORMALIZATIONS, NodeNormalizer, ServiceKPIStats
 from .topology import TTTopology
@@ -40,7 +41,16 @@ def window_identity(rows):
 
 def protocol_config(cfg, protocol):
     result = dict(cfg, protocol=protocol)
-    if protocol == 'eadro':
+    if protocol == 're2ob':
+        if cfg.get('app') != re2ob.APP or cfg.get('slice_seconds') != 1:
+            raise ValueError('The RE2-OB protocol requires app RE2OB and one-second slices')
+        if any(type(cfg.get(key)) is not int or cfg[key] < 1
+               for key in ('window_seconds', 'stride_seconds')):
+            raise ValueError('RE2-OB requires positive integer window and stride lengths')
+        result['split_strategy'] = re2ob.STRATEGY
+    elif cfg.get('app') == re2ob.APP:
+        raise ValueError('Use the re2ob protocol for RE2-OB')
+    elif protocol == 'eadro':
         result.update(window_seconds=10, slice_seconds=1, stride_seconds=1,
                       split_strategy=EADRO_SPLIT)
         result.setdefault('log_features', 'drain_hawkes')
@@ -210,6 +220,8 @@ def calls_from_trace(trace, service_ids, shift, audit):
 
 
 def discover(cfg, out):
+    if cfg.get('app') == re2ob.APP:
+        return re2ob.discover(cfg)
     root = Path(cfg['data_root'])
     runs = []
     for folder, normal in [('data', False), ('no fault', True)]:
@@ -233,6 +245,20 @@ def discover(cfg, out):
     return runs
 
 
+def service_catalog(runs, cfg):
+    if cfg.get('app') == re2ob.APP:
+        return list(re2ob.SERVICES)
+    return sorted({f.stem for run in runs for f in (Path(run['path']) / 'metrics').glob('*.csv')})
+
+
+def metric_names(cfg):
+    return list(re2ob.METRICS) if cfg.get('app') == re2ob.APP else METRICS
+
+
+def node_feature_names(cfg):
+    return metric_names(cfg) + FEATURES[len(METRICS):]
+
+
 def label_window(start, end, faults, normal, overlap=1.0):
     if normal:
         return 0, -1, [], 'normal'
@@ -247,6 +273,8 @@ def label_window(start, end, faults, normal, overlap=1.0):
 
 
 def read_logs(run, ids, cfg, adapter, with_tokens=False):
+    if cfg.get('app') == re2ob.APP:
+        return re2ob.read_logs(run, ids, with_tokens)
     path = Path(run['path'])
     logs, audit = defaultdict(list), Counter()
     log_path = path / 'logs.json'
@@ -314,32 +342,47 @@ def read_calls(path, ids, shift, audit):
     return calls
 
 
-def read_run(run, services, cfg, adapter, log_model=None):
-    ids = {s: i for i, s in enumerate(services)}
-    path = Path(run['path'])
+def read_run_calls(run, ids, cfg, audit):
+    if cfg.get('app') == re2ob.APP:
+        return re2ob.read_calls(run, ids, audit)
+    return read_calls(run['path'], ids, cfg['trace_shift_seconds'], audit)
+
+
+def read_metrics(run, ids, cfg):
+    if cfg.get('app') == re2ob.APP:
+        return re2ob.read_metrics(run, ids)
     metrics = {}
-    audit = Counter()
-    for f in (path / 'metrics').glob('*.csv'):
+    for f in (Path(run['path']) / 'metrics').glob('*.csv'):
         rows = []
         with f.open() as stream:
             for r in csv.DictReader(stream):
                 rows.append([float(r['timestamp'])] + [float(r.get(k, 'nan') or 'nan') for k in METRICS])
         values = np.asarray(rows)
         metrics[ids[f.stem]] = values[np.argsort(values[:, 0], kind='stable')]
+    return metrics
+
+
+def read_run(run, services, cfg, adapter, log_model=None):
+    ids = {s: i for i, s in enumerate(services)}
+    metrics = read_metrics(run, ids, cfg)
     logs, log_audit = read_logs(run, ids, cfg, adapter, log_model is not None)
-    audit.update(log_audit)
+    audit = log_audit
     if log_model is not None:
         for node, rows in logs.items():
             logs[node] = [(ts, level, log_model.category(tokens)) for ts, level, tokens in rows]
         audit['log_unknown_templates'] = sum(row[2] == 0 for rows in logs.values() for row in rows)
         audit['log_template_events'] = sum(map(len, logs.values()))
-    calls = read_calls(path, ids, cfg['trace_shift_seconds'], audit)
+    calls = read_run_calls(run, ids, cfg, audit)
     bounds = [run['meta']['start'], run['meta']['end']]
     audit = dict(audit)
     audit['bounds'] = bounds
     audit['source_fault_events'] = len(run['meta']['faults'])
     audit['fault_record'] = run['record']
-    audit['metric_ranges'] = {services[k]: [float(v[:, 0].min()), float(v[:, 0].max()), float(np.median(np.diff(v[:, 0])))] for k,v in metrics.items()}
+    audit['metric_ranges'] = {
+        services[k]: [float(v[0, 0]), float(v[-1, 0]),
+                      float(np.median(np.diff(v[:, 0]))) if len(v) > 1 else None]
+        for k, v in metrics.items()
+    }
     audit['log_range'] = [min(x[0] for v in logs.values() for x in v), max(x[0] for v in logs.values() for x in v)] if any(logs.values()) else None
     audit['logs_within_run'] = sum(bounds[0] <= x[0] <= bounds[1] for v in logs.values() for x in v)
     if any(logs.values()) and not audit['logs_within_run']:
@@ -353,7 +396,9 @@ def read_run(run, services, cfg, adapter, log_model=None):
 
 def make_graph(start, end, metrics, logs, calls, n, cfg, *, node_only=False, log_model=None):
     step = cfg['slice_seconds']; t = int(round((end-start)/step))
-    width = len(FEATURES) + (log_model.size if log_model is not None else 0)
+    kpi_width = len(metric_names(cfg))
+    base_width = kpi_width + len(FEATURES) - len(METRICS)
+    width = base_width + (log_model.size if log_model is not None else 0)
     values = np.zeros((n, t, width), dtype=np.float32)
     mask = np.zeros_like(values)
     boundaries = start + np.arange(t + 1) * step
@@ -364,23 +409,23 @@ def make_graph(start, end, metrics, logs, calls, n, cfg, *, node_only=False, log
             if len(selected):
                 valid = np.isfinite(selected)
                 count = valid.sum(0)
-                values[node,j,:7] = np.where(valid, selected, 0).sum(0)/np.maximum(count,1)
-                mask[node,j,:7] = count > 0
+                values[node,j,:kpi_width] = np.where(valid, selected, 0).sum(0)/np.maximum(count,1)
+                mask[node,j,:kpi_width] = count > 0
     # No collector heartbeat is exported: empty log/trace slices are unknown,
     # while zero errors in a slice with observed level/status is an observed zero.
     for node, rows in logs.items():
         events = interval_rows(rows, start, end)
         if log_model is not None and events:
             intensities, observed = log_model.intensities(start, boundaries[1:], events)
-            values[node, :, len(FEATURES):] = np.where(observed[:, None], intensities, 0)
-            mask[node, :, len(FEATURES):] = observed[:, None]
+            values[node, :, base_width:] = np.where(observed[:, None], intensities, 0)
+            mask[node, :, base_width:] = observed[:, None]
         for ts, level, *_ in events:
             j = min(t-1, math.ceil((ts-start)/step)-1)
-            values[node,j,7] += 1
-            mask[node,j,7] = 1
-            if level != 'OTHER': mask[node,j,8:11] = 1
+            values[node,j,kpi_width] += 1
+            mask[node,j,kpi_width] = 1
+            if level != 'OTHER': mask[node,j,kpi_width+1:kpi_width+4] = 1
             if level in ('ERROR','WARN','WARNING','INFO'):
-                values[node,j,{'ERROR':8,'WARN':9,'WARNING':9,'INFO':10}[level]] += 1
+                values[node,j,kpi_width+{'ERROR':1,'WARN':2,'WARNING':2,'INFO':3}[level]] += 1
     selected = interval_rows(calls, start, end)
     groups, nodes = defaultdict(list), defaultdict(list)
     for c in selected:
@@ -388,14 +433,14 @@ def make_graph(start, end, metrics, logs, calls, n, cfg, *, node_only=False, log
         j = min(t-1, math.ceil((ts-start)/step)-1)
         if not node_only:
             groups[src,dst].append(c)
-        nodes[dst,j,11].append(c); nodes[src,j,14].append(c)
+        nodes[dst,j,kpi_width+4].append(c); nodes[src,j,kpi_width+7].append(c)
     for (node,j,k), cs in nodes.items():
         values[node,j,k:k+2] = [len(cs), np.mean([c[3] for c in cs])]
         mask[node,j,k:k+2] = 1
         errors = [c[4] for c in cs if c[4] is not None]
         if errors:
             values[node,j,k+2] = np.mean(errors); mask[node,j,k+2] = 1
-    first_log_column = len(METRICS) if cfg.get('kpi_normalization') == 'service-zscore' else 0
+    first_log_column = kpi_width if cfg.get('kpi_normalization') == 'service-zscore' else 0
     transformed = values[..., first_log_column:]
     transformed[:] = np.sign(transformed) * np.log1p(np.abs(transformed))
     data = Data(x=torch.from_numpy(np.concatenate([values,mask],-1)),
@@ -475,8 +520,8 @@ def preprocess(cfg, out, limit=0, eadro_window_cache=None, split_policy=None):
     if cfg['window_seconds'] % cfg['slice_seconds']:
         raise ValueError('window must be divisible by slice')
     runs = discover(cfg,out)
-    services = sorted({f.stem for r in runs for f in (Path(r['path'])/'metrics').glob('*.csv')})
-    adapter = TTAdapter if cfg['app']=='TT' else SNAdapter
+    services = service_catalog(runs, cfg)
+    adapter = None if cfg['app'] == re2ob.APP else (TTAdapter if cfg['app'] == 'TT' else SNAdapter)
     mode = cfg.get('log_features', 'levels')
     if mode not in ('levels', 'drain_hawkes'):
         raise ValueError('log_features must be levels or drain_hawkes')
@@ -484,9 +529,11 @@ def preprocess(cfg, out, limit=0, eadro_window_cache=None, split_policy=None):
     normalization = cfg.setdefault('kpi_normalization', 'global-log1p')
     if normalization not in KPI_NORMALIZATIONS:
         raise ValueError(f'Unknown KPI normalization: {normalization}')
-    kpi_stats = (ServiceKPIStats(len(services), len(METRICS))
+    kpi_stats = (ServiceKPIStats(len(services), len(metric_names(cfg)))
                  if normalization == 'service-zscore' else None)
-    if source_meta is not None:
+    if cfg['app'] == re2ob.APP:
+        windows, segments, dropped = re2ob.plan_windows(runs, services, cfg, limit)
+    elif source_meta is not None:
         windows, segments, dropped = matched_windows(runs, services, cfg, source_meta, source_rows)
     elif split_policy == 'upstream-random':
         segments = {r['name']: [(None, r['meta']['start'], r['meta']['end'])] for r in runs}
@@ -501,7 +548,7 @@ def preprocess(cfg, out, limit=0, eadro_window_cache=None, split_policy=None):
     if mode == 'drain_hawkes':
         print('Fitting Drain templates and Hawkes parameters on training intervals', flush=True)
         log_model = fit_log_features(runs, windows, services, cfg, adapter)
-    features = FEATURES + (log_model.names if log_model is not None else [])
+    features = node_feature_names(cfg) + (log_model.names if log_model is not None else [])
     width = len(features)
     manifest, audits = [], {}
     total = np.zeros(width)
@@ -545,6 +592,10 @@ def preprocess(cfg, out, limit=0, eadro_window_cache=None, split_policy=None):
         if source_meta['split_policy'] == 'run-temporal':
             meta['requested_test_ratio'] = source_meta['requested_test_ratio']
             meta['validation_fraction_of_training_pool'] = source_meta['validation_fraction_of_training_pool']
+    elif cfg['app'] == re2ob.APP:
+        meta['source_windows'] = window_identity(manifest)
+        meta['split_audit'] = audit_split(windows, include_validation=True)
+        meta['re2ob_cases'] = dict(Counter(run['split'] for run in runs))
     elif split_policy == 'upstream-random':
         meta['source_windows'] = window_identity(manifest)
         meta['split_audit'] = dict(audit_split(windows), discarded_by_rounding=discarded)

@@ -16,6 +16,7 @@ from teacher.data import dump
 
 from .data import SPLIT_POLICIES, Windows, preprocess
 from .model import Eadro, joint_loss
+from teacher import re2ob
 
 
 # Original inference uses two-class argmax, which sends exact ties to class 0.
@@ -66,6 +67,8 @@ def train(args, device, *, model_class=Eadro, model_name='eadro', model_options=
                              attention=args.temporal_attention)
     model_config = dict(services=len(meta['services']), steps=meta['steps'], log_dim=meta['log_dim'],
                         edge_index=meta['edge_index'], **model_options)
+    if 'metric_dim' in meta:
+        model_config['metric_dim'] = meta['metric_dim']
     model = model_class(**model_config).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr)
     loader = DataLoader(train_data, batch_size=args.batch_size, shuffle=True,
@@ -221,12 +224,12 @@ def main(*, model_class=Eadro, model_name='eadro'):
             parser.error('Use a nonnegative window limit and at least one log template')
         if not 0 < args.test_ratio < 1:
             parser.error('--test-ratio must be between 0 and 1')
-        if args.window_cache and args.split_policy not in (None, 'chronological'):
-            parser.error('--window-cache requires the chronological split policy')
+        if args.window_cache and args.split_policy not in (None, 'chronological', re2ob.POLICY):
+            parser.error('--window-cache requires a chronological or case-stratified split')
         cfg = json.loads(Path(args.config).read_text())
         if args.data_root:
             cfg['data_root'] = args.data_root
-        policy = args.split_policy or (None if eadro else 'chronological')
+        policy = args.split_policy or (None if eadro or cfg['app'] == re2ob.APP else 'chronological')
         preprocess(cfg, args.cache, args.limit_per_group, args.max_templates,
                    args.hawkes_backend, args.window_cache, policy, args.test_ratio)
         return

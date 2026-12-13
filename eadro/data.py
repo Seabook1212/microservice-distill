@@ -9,10 +9,13 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 
+from teacher import re2ob
 from teacher.data import (MATCHED_WINDOW_POLICIES, METRICS, SNAdapter, TTAdapter,
                           VALIDATION_FRACTION_OF_DEVELOPMENT, check_cache_protocol, discover,
-                          dump, interval_rows, plan_windows, protocol_config, read_logs, read_run,
-                          run_temporal_segments, split_segments, train_intervals, window_identity)
+                          dump, interval_rows, metric_names, plan_windows, protocol_config,
+                          read_logs, read_metrics, read_run, read_run_calls,
+                          run_temporal_segments, service_catalog, split_segments,
+                          train_intervals, window_identity)
 from teacher.log_features import Drain
 from teacher.window_splits import audit_split, upstream_split
 
@@ -20,10 +23,13 @@ from .hawkes import backend_for
 from .topology import static_edges
 
 
-SPLIT_POLICIES = ('upstream-random', 'chronological', 'run-temporal')
+SPLIT_POLICIES = ('upstream-random', 'chronological', 'run-temporal', re2ob.POLICY)
 
 
 def plan_eadro_windows(runs, services, cfg, limit, policy, test_ratio):
+    if policy == re2ob.POLICY:
+        windows, _, _ = re2ob.plan_windows(runs, services, cfg, limit)
+        return windows, 0
     if policy == 'upstream-random':
         segments = {r['name']: [(None, r['meta']['start'], r['meta']['end'])] for r in runs}
         windows, _ = plan_windows(runs, segments, services, cfg, limit)
@@ -35,11 +41,11 @@ def plan_eadro_windows(runs, services, cfg, limit, policy, test_ratio):
     return windows, 0
 
 
-def telemetry_series(run, metrics, calls, nodes):
+def telemetry_series(run, metrics, calls, nodes, channels=len(METRICS)):
     first = math.ceil(run['meta']['start'])
     last = math.floor(run['meta']['end'])
     length = last - first + 1
-    kpi = np.zeros((nodes, length, len(METRICS)))
+    kpi = np.zeros((nodes, length, channels))
     observed = np.zeros_like(kpi, dtype=bool)
     for node, rows in metrics.items():
         where = np.ceil(rows[:, 0]).astype(np.int64) - first
@@ -106,15 +112,24 @@ def fit_templates(runs, intervals, ids, cfg, adapter, maximum):
     return miner, {i: j for j, i in enumerate(templates[:maximum], 1)}
 
 
+def numeric_telemetry(run, services, cfg, adapter):
+    if cfg['app'] != re2ob.APP:
+        metrics, _, calls, _ = read_run(run, services, cfg, adapter)
+        return metrics, calls
+    ids = {service: i for i, service in enumerate(services)}
+    return read_metrics(run, ids, cfg), read_run_calls(run, ids, cfg, Counter())
+
+
 def fit_modal_stats(runs, intervals, services, cfg, adapter):
-    metrics_fit = Moments(len(services), len(METRICS))
+    channels = len(metric_names(cfg))
+    metrics_fit = Moments(len(services), channels)
     traces_fit = Moments(len(services), 1)
     for run in runs:
         spans = intervals[run['name']]
         if not spans:
             continue
-        metrics, _, calls, _ = read_run(run, services, cfg, adapter)
-        first, kpi, observed, traces = telemetry_series(run, metrics, calls, len(services))
+        metrics, calls = numeric_telemetry(run, services, cfg, adapter)
+        first, kpi, observed, traces = telemetry_series(run, metrics, calls, len(services), channels)
         for lo, hi in spans:
             selector = slice(math.floor(lo) + 1 - first, math.floor(hi) + 1 - first)
             metrics_fit.update(kpi[:, selector], observed[:, selector])
@@ -124,11 +139,15 @@ def fit_modal_stats(runs, intervals, services, cfg, adapter):
 
 def preprocess(cfg, output, limit, maximum, backend, window_cache=None,
                split_policy=None, test_ratio=.3):
-    policy = split_policy or ('chronological' if window_cache is not None else 'upstream-random')
+    is_ob = cfg['app'] == re2ob.APP
+    default = re2ob.POLICY if is_ob else ('chronological' if window_cache is not None else 'upstream-random')
+    policy = split_policy or default
     if policy not in SPLIT_POLICIES:
         raise ValueError(f'Unknown Eadro split policy: {policy}')
-    if policy != 'chronological' and window_cache is not None:
-        raise ValueError('--window-cache requires the chronological split policy')
+    if is_ob != (policy == re2ob.POLICY):
+        raise ValueError('The case-stratified split is required for RE2-OB and only applies to RE2-OB')
+    if policy not in ('chronological', re2ob.POLICY) and window_cache is not None:
+        raise ValueError('--window-cache requires a chronological or case-stratified split')
     if policy == 'run-temporal' and cfg.get('development_fold') is not None:
         raise ValueError('run-temporal reserves validation within each run; omit development_fold')
     estimate = backend_for(backend)
@@ -136,45 +155,51 @@ def preprocess(cfg, output, limit, maximum, backend, window_cache=None,
     root.mkdir(parents=True, exist_ok=True)
     if (root / 'metadata.json').exists():
         raise FileExistsError('Use a fresh Eadro cache directory')
-    cfg = protocol_config(cfg, 'eadro')
+    cfg = protocol_config(cfg, 're2ob' if is_ob else 'eadro')
     expected = None
     if window_cache is not None:
         source = Path(window_cache)
         meta = json.loads((source / 'metadata.json').read_text())
         check_cache_protocol(meta)
-        if meta['config'].get('protocol') != 'eadro' or meta['config']['app'] != cfg['app']:
-            raise ValueError('--window-cache must be a chronological Eadro-protocol cache for this app')
+        if meta['config'].get('protocol') != cfg['protocol'] or meta['config']['app'] != cfg['app']:
+            raise ValueError('--window-cache must use the same app and window protocol')
         cfg = dict(meta['config'], data_root=cfg['data_root'])
         expected = json.loads((source / 'manifest.json').read_text())
         limit = meta['smoke_limit_per_group']
     runs = discover(cfg, root)
-    services = sorted({f.stem for r in runs for f in (Path(r['path'])/'metrics').glob('*.csv')})
+    services = service_catalog(runs, cfg)
     if expected is not None and services != meta['services']:
         raise ValueError('Raw data and window cache service catalogs differ')
     windows, discarded = plan_eadro_windows(runs, services, cfg, limit, policy, test_ratio)
     manifest = [row for group in windows.values() for row in group]
     digest = window_identity(manifest)
-    if expected is not None and digest != window_identity(expected):
+    if expected is not None and (digest != window_identity(expected)
+                                 or (is_ob and digest != meta['source_windows'])):
         raise ValueError('Raw data and window cache produce different windows or labels')
     if {r['split'] for r in manifest} != {'train', 'val', 'test'}:
         raise ValueError('Each split must contain windows')
-    split_audit = audit_split(windows, include_validation=policy == 'run-temporal')
+    split_audit = audit_split(windows, include_validation=policy in ('run-temporal', re2ob.POLICY))
     split_audit['discarded_by_rounding'] = discarded
     print(json.dumps(dict(split_policy=policy, counts=Counter(r['split'] for r in manifest),
                           split_audit=split_audit)), flush=True)
     ids = {name: i for i, name in enumerate(services)}
-    adapter = TTAdapter if cfg['app'] == 'TT' else SNAdapter
+    adapter = None if is_ob else (TTAdapter if cfg['app'] == 'TT' else SNAdapter)
     intervals = {run: train_intervals(rows) for run, rows in windows.items()}
     print('Fitting training-only log vocabulary and per-service normalization', flush=True)
     miner, vocabulary = fit_templates(runs, intervals, ids, cfg, adapter, maximum)
     (kmean, kstd), (tmean, tstd) = fit_modal_stats(runs, intervals, services, cfg, adapter)
     width = len(vocabulary) + 1
+    channels = len(metric_names(cfg))
+    normal_edges = set()
 
     for run in runs:
         name = run['name']
         print(f'Building Eadro features for {name}', flush=True)
-        metrics, _, calls, _ = read_run(run, services, cfg, adapter)
-        first, kpi, observed, traces = telemetry_series(run, metrics, calls, len(services))
+        metrics, calls = numeric_telemetry(run, services, cfg, adapter)
+        first, kpi, observed, traces = telemetry_series(run, metrics, calls, len(services), channels)
+        if is_ob and run['split'] == 'train':
+            for lo, hi in train_intervals([row for row in windows[name] if row['y'] == 0]):
+                normal_edges.update((caller, callee) for _, caller, callee, *_ in interval_rows(calls, lo, hi))
         kpi = np.where(observed, (kpi - kmean) / kstd, 0).astype(np.float32)
         traces = ((traces - tmean) / tstd).astype(np.float32)
         seen, _ = read_logs(run, ids, cfg, adapter, with_tokens=True)
@@ -199,11 +224,18 @@ def preprocess(cfg, output, limit, maximum, backend, window_cache=None,
         for j, (row, offset) in enumerate(zip(rows, offsets, strict=True)):
             row.update(offset=offset, log_row=j)
 
-    metadata = dict(format='eadro_v1', services=services, app=cfg['app'], steps=10,
-                    edge_index=static_edges(cfg['app'], services), log_dim=width,
+    if is_ob:
+        normal_edges.update((node, node) for node in range(len(services)))
+        topology = [list(row) for row in zip(*sorted(normal_edges))]
+    else:
+        topology = static_edges(cfg['app'], services)
+    metadata = dict(format='eadro_v1', services=services, app=cfg['app'], steps=cfg['window_seconds'],
+                    edge_index=topology, log_dim=width,
                     log_templates=[list(miner.templates[i]) for i in vocabulary],
                     hawkes_backend=backend, source_windows=digest, config=cfg,
                     smoke_limit_per_group=limit, split_policy=policy, split_audit=split_audit)
+    if is_ob:
+        metadata.update(metric_dim=channels, topology_source='pre_injection_train_windows_with_self_loops')
     if policy in MATCHED_WINDOW_POLICIES:
         cfg['split_strategy'] = MATCHED_WINDOW_POLICIES[policy]
         metadata['requested_test_ratio'] = test_ratio

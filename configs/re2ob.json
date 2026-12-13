@@ -1,0 +1,25 @@
+{
+  "app": "RE2OB",
+  "protocol": "re2ob",
+  "data_root": "/home/fan/experiment/data",
+  "window_seconds": 10,
+  "slice_seconds": 1,
+  "stride_seconds": 1,
+  "re2ob_horizon_seconds": 180,
+  "bidirectional": true,
+  "log_features": "levels",
+  "kpi_normalization": "service-zscore",
+  "batch_size": 16,
+  "epochs": 20,
+  "seed": 42,
+  "threads": 2,
+  "lr": 0.001,
+  "lambda_loc": 1.0,
+  "model": {
+    "hidden": 64,
+    "layers": 2,
+    "heads": 4,
+    "dropout": 0.1,
+    "context_localization": true
+  }
+}

@@ -212,7 +212,8 @@ def evaluate(args,device):
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('command',choices=['preprocess','train','evaluate','calibrate']);p.add_argument('--config');p.add_argument('--data-root');p.add_argument('--cache',required=True);p.add_argument('--output',default='artifacts/model');p.add_argument('--checkpoint');p.add_argument('--limit-per-group',type=int,default=0);p.add_argument('--epochs',type=int);p.add_argument('--device',default='auto',choices=['auto','cpu','cuda']);p.add_argument('--split',default='test',choices=['train','val','test']);p.add_argument('--top-k',type=int,default=5)
-    p.add_argument('--protocol', choices=['run', 'eadro'], help='Window and split protocol for preprocessing')
+    p.add_argument('--protocol', choices=['run', 'eadro', 're2ob'], help='Window and split protocol for preprocessing')
+    p.add_argument('--re2ob-smoke-groups', type=int, help='Limit RE2-OB to this many service/fault groups')
     p.add_argument('--split-policy', choices=['upstream-random'],
                    help='Build the original Eadro random window split directly from raw data')
     p.add_argument('--log-features', choices=['levels', 'drain_hawkes'], help='Log features for preprocessing')
@@ -237,6 +238,10 @@ def main():
     cfg=json.loads(Path(args.config).read_text()) if args.config else None
     if args.data_root:cfg['data_root']=args.data_root
     if args.command == 'preprocess':
+        if args.re2ob_smoke_groups is not None:
+            if cfg['app'] != 'RE2OB' or args.re2ob_smoke_groups < 0:
+                p.error('--re2ob-smoke-groups is a nonnegative RE2-OB preprocessing option')
+            cfg['re2ob_smoke_groups'] = args.re2ob_smoke_groups
         if args.development_fold is not None:
             cfg['development_fold'] = args.development_fold
         if args.log_features:

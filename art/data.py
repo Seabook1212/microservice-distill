@@ -10,7 +10,7 @@ from torch.utils.data import Dataset
 from torch_geometric.data import Data
 
 from student.data import manifest_hash
-from teacher.data import (WindowDataset, discover, dump, interval_rows, read_calls,
+from teacher.data import (WindowDataset, discover, dump, interval_rows, read_run_calls,
                           window_identity)
 
 
@@ -49,7 +49,7 @@ def prepare(cache, output, data_root=None):
     files, fault_types = {}, {}
     for i, (name, group) in enumerate(groups.items()):
         run = runs[name]
-        calls = read_calls(run['path'], ids, cfg['trace_shift_seconds'], Counter())
+        calls = read_run_calls(run, ids, cfg, Counter())
         edges = prefix_adjacency(group, calls, len(ids), cfg['slice_seconds'])
         files[name] = f'run_{i:03d}.pt'
         torch.save(edges, root / files[name])

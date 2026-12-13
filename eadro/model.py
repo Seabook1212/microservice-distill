@@ -35,10 +35,10 @@ class TemporalBranch(nn.Module):
 
 class Eadro(nn.Module):
     def __init__(self, services, steps, log_dim, edge_index, kernel=3, graph_hidden=128,
-                 attention='public'):
+                 attention='public', metric_dim=7):
         super().__init__()
         self.services = services
-        self.metrics_branch = TemporalBranch(7, 64, steps, kernel, attention)
+        self.metrics_branch = TemporalBranch(metric_dim, 64, steps, kernel, attention)
         self.trace_branch = TemporalBranch(1, 64, steps, kernel, attention)
         self.log_branch = nn.Linear(log_dim, 16)
         self.fusion = nn.Sequential(nn.Linear(64 + 64 + 16, 128), nn.GLU())

@@ -75,13 +75,13 @@ class AdaptiveFusion(nn.Module):
 
 class MODIFy(nn.Module):
     def __init__(self, services, steps, log_dim, edge_index, graph_hidden=128,
-                 noise_steps=100, input_clip=None):
+                 noise_steps=100, input_clip=None, metric_dim=7):
         super().__init__()
         self.services = services
         self.input_clip = input_clip
         self.trace_diffusion = TraceDiffusion(noise_steps)
         self.trace_encoder = TemporalEncoder(2, steps)
-        self.metric_encoder = TemporalEncoder(7, steps)
+        self.metric_encoder = TemporalEncoder(metric_dim, steps)
         self.log_encoder = nn.Linear(log_dim, 16)
         self.fusion = AdaptiveFusion(64 + 64 + 16)
         self.graph = GATv2Conv(128, graph_hidden, heads=4, add_self_loops=False)

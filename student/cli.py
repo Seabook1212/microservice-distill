@@ -153,13 +153,15 @@ def evaluate(args):
     device = device_for(args.device); torch.set_num_threads(2)
     model, state = load_student(args.checkpoint, device)
     ds = NodeDataset(args.nodes, args.split); assert_cache(ds, state)
-    rows, elapsed = predict(BatchAdapter(model), DataLoader(ds, batch_size=args.batch_size or 16), device)
+    batch_size = args.batch_size or 16
+    rows, elapsed = predict(BatchAdapter(model), DataLoader(ds, batch_size=batch_size), device)
     report = metrics(rows, state['threshold'])
     events = {e for r in ds.rows if r['y'] == 1 for e in r['event_ids']}
     detected = {e for pred, r in zip(rows, ds.rows, strict=True) if r['y'] == 1 and pred['probability'] >= state['threshold'] for e in r['event_ids']}
     report.update(independent_events=len(events), detected_events=len(detected),
                   event_recall=len(detected)/len(events) if events else None,
                   forward_seconds=elapsed, parameters=sum(p.numel() for p in model.parameters()),
+                  batch_size=batch_size, device=str(device),
                   checkpoint_epoch=state['epoch'],
                   smoke_limit_per_group=ds.meta['smoke_limit_per_group'], protocol=ds.meta['config'].get('protocol', 'run'),
                   split_strategy=ds.meta['config'].get('split_strategy'),
