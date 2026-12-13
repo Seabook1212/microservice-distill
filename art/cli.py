@@ -48,11 +48,11 @@ def evt_threshold(scores, risk=.01, level=.95):
     return float(np.nextafter(threshold, np.inf)), 'pareto'
 
 
-def forecast_epoch(model, loader, device, optimizer=None):
+def forecast_epoch(model, loader, device, optimizer=None, *, method_name='art'):
     model.train(optimizer is not None)
     total, observed = 0., 0
     with torch.set_grad_enabled(optimizer is not None):
-        for batch in loader:
+        for batch_index, batch in enumerate(loader, 1):
             batch = batch.to(device)
             error, mask = deviations(model(batch.x, batch.edge_index), batch.x)
             count = int(mask.sum())
@@ -60,7 +60,8 @@ def forecast_epoch(model, loader, device, optimizer=None):
                 continue
             loss = error.sum() / count
             if not torch.isfinite(loss):
-                raise ValueError('Nonfinite ART forecast loss')
+                phase = 'train' if optimizer is not None else 'validation'
+                raise ValueError(f'Nonfinite {method_name.upper()} forecast loss in {phase} batch {batch_index}')
             if optimizer is not None:
                 optimizer.zero_grad(set_to_none=True)
                 loss.backward()
@@ -136,8 +137,8 @@ def train(args, graphs, device, method=ART_METHOD, model_options=None):
     best_loss, weights, selected_epoch = float('inf'), None, 0
     started = time.perf_counter()
     for epoch in range(1, args.epochs + 1):
-        loss = forecast_epoch(model, loader, device, optimizer)
-        val_loss = forecast_epoch(model, val_loader, device)
+        loss = forecast_epoch(model, loader, device, optimizer, method_name=method.name)
+        val_loss = forecast_epoch(model, val_loader, device, method_name=method.name)
         if val_loss < best_loss:
             best_loss, selected_epoch = val_loss, epoch
             weights = {key: value.detach().cpu().clone() for key, value in model.state_dict().items()}
