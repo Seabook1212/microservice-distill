@@ -1,0 +1,125 @@
+"""Matched Student ablations. Select on validation before optional test evaluation."""
+import argparse
+import csv
+import itertools
+import json
+from pathlib import Path
+from statistics import mean, stdev
+
+import torch
+
+from teacher.cli import checkpoint_score
+from teacher.data import dump
+from .cli import train, evaluate
+from .data import export_nodes
+
+WEIGHTS = dict(L='lambda_logits', C='lambda_context', P='lambda_repr',
+               R='lambda_rel', D='lambda_directed')
+CORE = ('S', 'LC', 'D', 'LCD')
+SCREEN = CORE + ('L', 'C', 'P', 'R', 'LCP', 'LCR', 'LCD1', 'LCDsym', 'LCPD', 'LCRD', 'LCPRD')
+FULL = tuple(''.join(keys) or 'S' for n in range(6) for keys in itertools.combinations(WEIGHTS, n))
+PLANS = dict(core=CORE, screen=SCREEN, full=FULL)
+METRICS = ('f1', 'gated_top1', 'gated_top3', 'gated_top5', 'gated_mrr')
+
+
+def configuration(mode, seed):
+    cfg = json.loads((Path(__file__).resolve().parents[1] / 'configs/student_context_directed.json').read_text())
+    cfg['seed'] = seed
+    for key, name in WEIGHTS.items():
+        cfg[name] = float(key in mode)
+    cfg['directed']['max_hops'] = 1 if mode == 'LCD1' else 2
+    cfg['directed']['symmetric'] = mode == 'LCDsym'
+    return cfg
+
+
+def summarize(rows, floor):
+    """Rank modes by the existing checkpoint rule applied to mean validation metrics."""
+    results = []
+    for mode in dict.fromkeys(r['mode'] for r in rows):
+        group = [r for r in rows if r['mode'] == mode]
+        result = dict(mode=mode, seeds=len(group))
+        for metric in METRICS:
+            values = [r[metric] for r in group]
+            if None in values:
+                raise ValueError('Ranking distillation experiments require labeled validation roots')
+            result[metric] = mean(values)
+            result[metric + '_std'] = stdev(values) if len(values) > 1 else None
+        results.append(result)
+    return sorted(results, key=lambda r: checkpoint_score(r, floor), reverse=True)
+
+
+def write_csv(path, rows):
+    with path.open('w', newline='') as f:
+        writer = csv.DictWriter(f, fieldnames=rows[0])
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--cache', required=True)
+    parser.add_argument('--teacher-checkpoint', required=True)
+    parser.add_argument('--nodes', help='Existing node cache. Otherwise export once.')
+    parser.add_argument('--output', required=True, type=Path)
+    parser.add_argument('--device', default='auto', choices=('auto', 'cpu', 'cuda'))
+    parser.add_argument('--batch-size', type=int, default=16)
+    parser.add_argument('--epochs', type=int, default=20)
+    parser.add_argument('--min-validation-f1', type=float, default=.995)
+    parser.add_argument('--seeds', nargs='+', type=int, default=[42])
+    plan = parser.add_mutually_exclusive_group()
+    plan.add_argument('--plan', choices=PLANS, default='core')
+    plan.add_argument('--modes', nargs='+', choices=FULL + ('LCD1', 'LCDsym'))
+    parser.add_argument('--test-finalists', action='store_true',
+                        help='After selection, evaluate the winner and included core controls on test')
+    args = parser.parse_args()
+    modes = args.modes or PLANS[args.plan]
+    if len(set(args.seeds)) != len(args.seeds) or len(set(modes)) != len(modes):
+        parser.error('Use distinct seeds and modes')
+    if not 0 <= args.min_validation_f1 <= 1 or args.epochs < 1 or args.batch_size < 1:
+        parser.error('Expected F1 floor in [0,1], positive epochs and batch size')
+    root = args.output
+    root.mkdir(parents=True, exist_ok=False)
+    if not args.nodes:
+        args.nodes = root / 'nodes'
+        export_nodes(args.cache, args.nodes)
+    rows = []
+    for seed in args.seeds:
+        for mode in modes:
+            run = root / f'seed-{seed}' / mode
+            run.mkdir(parents=True)
+            cfg = configuration(mode, seed)
+            cfg.update(epochs=args.epochs, batch_size=args.batch_size, min_validation_f1=args.min_validation_f1)
+            dump(run / 'config.json', cfg)
+            print(f'Training {mode}, seed {seed}', flush=True)
+            train(argparse.Namespace(cache=args.cache, nodes=args.nodes, device=args.device,
+                                     teacher_checkpoint=args.teacher_checkpoint, epochs=args.epochs,
+                                     batch_size=args.batch_size, min_validation_f1=args.min_validation_f1,
+                                     output=run / 'model', config=run / 'config.json', context_localization=True))
+            state = torch.load(run / 'model/best.pt', map_location='cpu', weights_only=False)
+            counts = json.loads((run / 'model/history.json').read_text())[state['epoch']]['counts']
+            rows.append(dict(mode=mode, seed=seed, epoch=state['epoch'] + 1,
+                             manifest=state['manifest_sha256'], relation_pairs=counts['relation'],
+                             callers_1hop=counts.get('directed_1hop'), callers_2hop=counts.get('directed_2hop'),
+                             **state['validation']))
+            write_csv(root / 'validation.csv', rows)
+    summary = summarize(rows, args.min_validation_f1)
+    write_csv(root / 'summary.csv', summary)
+    winner = summary[0]['mode']
+    print(f'Validation selection: {winner}. See {root / "summary.csv"}', flush=True)
+    if args.test_finalists:
+        test = []
+        for row in rows:
+            mode, seed = row['mode'], row['seed']
+            if mode not in CORE and mode != winner:
+                continue
+            run = root / f'seed-{seed}' / mode
+            evaluate(argparse.Namespace(nodes=args.nodes, device=args.device, batch_size=args.batch_size,
+                                        split='test', checkpoint=run / 'model/best.pt',
+                                        output=run / 'results', top_k=5))
+            report = json.loads((run / 'results/evaluation.json').read_text())
+            test.append(dict(mode=mode, seed=seed, selected=mode == winner, **report))
+        write_csv(root / 'test.csv', test)
+
+
+if __name__ == '__main__':
+    main()

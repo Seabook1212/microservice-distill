@@ -2,7 +2,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mode="${1:-supervised}"
-case "$mode" in supervised|representation|relation|combined|logits|context) ;; *) echo 'Usage: train_student.sh supervised|representation|relation|combined|logits|context' >&2; exit 2;; esac
+case "$mode" in
+  supervised|representation|relation|combined|logits|context|directed|context_directed) ;;
+  *) echo 'Usage: train_student.sh supervised|representation|relation|combined|logits|context|directed|context_directed' >&2; exit 2;;
+esac
 if [[ "$mode" != supervised || -z "${NODE_CACHE_DIR:-}" ]]; then
   : "${CACHE_DIR:?Set CACHE_DIR to the existing Teacher cache}"
 fi
@@ -20,6 +23,7 @@ if [[ -n "${CACHE_DIR:-}" ]]; then args+=(--cache "$CACHE_DIR"); fi
 if [[ "$mode" != supervised && -n "${TEACHER_CHECKPOINT:-}" ]]; then args+=(--teacher-checkpoint "$TEACHER_CHECKPOINT"); fi
 if [[ -n "${EPOCHS:-}" ]]; then args+=(--epochs "$EPOCHS"); fi
 if [[ -n "${BATCH_SIZE:-}" ]]; then args+=(--batch-size "$BATCH_SIZE"); fi
+if [[ -n "${MIN_VALIDATION_F1:-}" ]]; then args+=(--min-validation-f1 "$MIN_VALIDATION_F1"); fi
 if [[ "${CONTEXT_LOCALIZATION:-0}" == 1 ]]; then args+=(--context-localization); fi
 TIMEFORMAT='Student training: %3R s elapsed'
 time "$python_bin" -m student.cli train --config "configs/student_$mode.json" --nodes "$nodes" --output "$work_dir/model" --device "${DEVICE:-auto}" "${args[@]}"

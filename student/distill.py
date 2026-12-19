@@ -1,5 +1,8 @@
+import math
+
 import torch
 from torch.nn import functional as F
+from torch_geometric.utils import to_dense_adj, to_dense_batch
 from teacher.model import loss_fn
 from .model import pool_context
 
@@ -12,15 +15,75 @@ def check_alignment(batch, target):
         raise ValueError('Teacher/Student window or node-count mismatch')
 
 
-def relation_pairs(edges, membership, valid):
-    """Canonical unordered observed pairs; reject invalid/cross-window endpoints."""
+def observed_edges(edges, membership, valid):
+    """Keep valid caller -> callee edges before any grouping or traversal."""
     if edges.ndim != 2 or edges.shape[0] != 2:
         raise ValueError('Expected original_edge_index=[2,E]')
     in_range = ((edges >= 0) & (edges < membership.numel())).all(0)
     edges = edges[:, in_range]
     a, b = edges
     keep = (a != b) & (membership[a] == membership[b]) & valid[a] & valid[b]
-    return edges[:, keep].sort(dim=0).values.t().unique(dim=0).t()
+    return edges[:, keep]
+
+
+def relation_pairs(edges, membership, valid):
+    """Canonical unordered observed pairs for the original cosine loss."""
+    directed = observed_edges(edges, membership, valid)
+    return directed.sort(dim=0).values.t().unique(dim=0).t()
+
+
+def hop_masks(batch, valid, max_hops):
+    """[B, Nmax, Nmax] per shortest directed distance, with callers on rows."""
+    edges = observed_edges(batch.original_edge_index, batch.batch, valid)
+    direct = to_dense_adj(edges, batch.batch, batch_size=batch.num_graphs).bool()
+    if max_hops == 1:
+        return (direct,)
+    adjacency = direct.float()
+    indirect = (adjacency.bmm(adjacency) > 0) & ~direct
+    indirect.diagonal(dim1=-2, dim2=-1).zero_()
+    return direct, indirect
+
+
+def role_scores(local, final, batch, width, symmetric):
+    """Compare a caller's pre-aggregation state with a callee's final state."""
+    if local.shape != final.shape:
+        raise ValueError('Directed distillation requires equal local and final widths within each model')
+    states, _ = to_dense_batch(torch.cat((local, final), -1), batch.batch,
+                               max_num_nodes=width, batch_size=batch.num_graphs)
+    src, dst = states.chunk(2, dim=-1)
+    scores = F.normalize(src, dim=-1).bmm(F.normalize(dst, dim=-1).transpose(1, 2))
+    return (scores + scores.transpose(1, 2)) * .5 if symmetric else scores
+
+
+def directed_loss(output, target, batch, valid, *, temperature=.25, max_hops=2, symmetric=False):
+    """KL over reachable destinations plus a fixed zero reference per caller and hop."""
+    if max_hops not in (1, 2) or not math.isfinite(temperature) or temperature <= 0:
+        raise ValueError('Directed distillation needs max_hops 1 or 2 and a finite positive temperature')
+    def distribution(scores, mask):
+        # A singleton softmax would always be 1. Include a neutral reference
+        # even for branching callers. Finite masking avoids 0 * (-inf - -inf).
+        logits = (scores / temperature).masked_fill(~mask, torch.finfo(scores.dtype).min)
+        return F.log_softmax(F.pad(logits, (0, 1), value=0.), dim=-1)
+
+    masks = hop_masks(batch, valid, max_hops)
+    width = masks[0].size(-1)
+    with torch.no_grad():
+        teacher = role_scores(target['h_local'], target['h_teacher'], batch, width, symmetric)
+    student = role_scores(output['h_local_student'], output['h_student'], batch, width, symmetric)
+    losses, counts = {}, {}
+    total = student.sum() * 0
+    for hop, mask in enumerate(masks, 1):
+        active = mask.any(-1)
+        kl = F.kl_div(distribution(student, mask), distribution(teacher, mask),
+                      reduction='none', log_target=True).sum(-1)
+        hop_sum = (kl * active).sum()
+        key = f'directed_{hop}hop'
+        counts[key] = int(active.sum())
+        losses[key] = hop_sum / max(counts[key], 1)
+        total = total + hop_sum
+    counts['directed'] = sum(counts.values())
+    losses['directed'] = total / max(counts['directed'], 1)
+    return losses, counts
 
 
 def localization_logits_loss(student, teacher, batch, valid, temperature):
@@ -44,15 +107,17 @@ def localization_logits_loss(student, teacher, batch, valid, temperature):
     return torch.stack(losses).mean() * temperature ** 2, len(losses)
 
 
-def objective(output, batch, weights, target=None, temperature=2.0):
+def objective(output, batch, weights, target=None, temperature=2.0, directed_options=None):
     supervised, det, loc, nloc = loss_fn(output, batch, weights['lambda_loc'])
     zero = output['h_student'].sum() * 0
     representation, relation, logits, context = zero, zero, zero, zero
     nr = npairs = nlogits = ncontext = 0
     logits_weight = weights.get('lambda_logits', 0)
     context_weight = weights.get('lambda_context', 0)
+    directed_weight = weights.get('lambda_directed', 0)
+    extra_losses, extra_counts = {}, {}
     valid = getattr(batch, 'valid_node', torch.ones_like(batch.service_id, dtype=torch.bool))
-    if weights['lambda_repr'] or weights['lambda_rel'] or logits_weight or context_weight:
+    if weights['lambda_repr'] or weights['lambda_rel'] or logits_weight or context_weight or directed_weight:
         if target is None:
             raise ValueError('Enabled distillation requires Teacher targets')
         check_alignment(batch, target)
@@ -72,6 +137,8 @@ def objective(output, batch, weights, target=None, temperature=2.0):
                 a, b = pairs
                 relation = F.mse_loss(F.cosine_similarity(student[a], student[b]),
                                       F.cosine_similarity(teacher[a], teacher[b]))
+        if directed_weight:
+            extra_losses, extra_counts = directed_loss(output, target, batch, valid, **(directed_options or {}))
         if logits_weight:
             logits, nlogits = localization_logits_loss(
                 output['localization_logits'], target['localization_logits'], batch, valid, temperature
@@ -85,8 +152,9 @@ def objective(output, batch, weights, target=None, temperature=2.0):
             context = distance.square().sum(dim=-1).mean()
             ncontext = batch.num_graphs
     total = (supervised + weights['lambda_repr'] * representation + weights['lambda_rel'] * relation
-             + logits_weight * logits + context_weight * context)
+             + logits_weight * logits + context_weight * context
+             + directed_weight * extra_losses.get('directed', zero))
     return total, dict(detection=det, localization=loc, representation=representation, relation=relation,
-                       logits=logits, context=context), dict(
+                       logits=logits, context=context, **extra_losses), dict(
         detection=batch.num_graphs, localization=nloc, representation=nr, relation=npairs,
-        logits=nlogits, context=ncontext)
+        logits=nlogits, context=ncontext, **extra_counts)

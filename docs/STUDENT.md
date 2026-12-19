@@ -21,16 +21,18 @@ The existing `configs/tt.json` and `configs/sn.json` retain their remote server 
 
 ## Training modes
 
-| Config | Representation weight | Relation weight | Localization logits weight | Context weight | Teacher required |
-|---|---:|---:|---:|---:|---|
-| `configs/student_supervised.json` | 0 | 0 | 0 | 0 | No |
-| `configs/student_representation.json` | 1 | 0 | 0 | 0 | Yes |
-| `configs/student_relation.json` | 0 | 1 | 0 | 0 | Yes |
-| `configs/student_combined.json` | 1 | 1 | 0 | 0 | Yes |
-| `configs/student_logits.json` | 0 | 0 | 1 | 0 | Yes |
-| `configs/student_context.json` | 0 | 0 | 1 | 1 | Yes |
+| Config | P (representation) | R (unordered) | L (logits) | C (context) | D (directed) |
+|---|---:|---:|---:|---:|---:|
+| `configs/student_supervised.json` | 0 | 0 | 0 | 0 | 0 |
+| `configs/student_representation.json` | 1 | 0 | 0 | 0 | 0 |
+| `configs/student_relation.json` | 0 | 1 | 0 | 0 | 0 |
+| `configs/student_combined.json` | 1 | 1 | 0 | 0 | 0 |
+| `configs/student_logits.json` | 0 | 0 | 1 | 0 | 0 |
+| `configs/student_context.json` | 0 | 0 | 1 | 1 | 0 |
+| `configs/student_directed.json` | 0 | 0 | 0 | 0 | 1 |
+| `configs/student_context_directed.json` | 0 | 0 | 1 | 1 | 1 |
 
-The `context` mode enables the context-aware head by default. Set `CONTEXT_LOCALIZATION=1` with `supervised` or `logits` for a matched-head control. Configure loss weights and `teacher_checkpoint` in JSON. The `--teacher-checkpoint` option overrides the configured path. Supervised training needs neither a Teacher checkpoint nor a graph cache:
+The `context`, `directed` and `context_directed` modes enable the context-aware head by default. Set `CONTEXT_LOCALIZATION=1` with `supervised` or `logits` for a matched-head control. Configure loss weights and `teacher_checkpoint` in JSON. The `--teacher-checkpoint` option overrides the configured path. Supervised training needs neither a Teacher checkpoint nor a graph cache:
 
 ```bash
 .venv/bin/python -m student.cli train \
@@ -64,7 +66,7 @@ The supervised config runs 20 epochs by default. The first run exports nodes int
 
 ## Losses and alignment
 
-The objective is `L_detection + lambda_loc * L_localization + lambda_repr * L_repr + lambda_rel * L_rel + lambda_logits * L_logits + lambda_context * L_context`.
+The objective is `L_detection + lambda_loc * L_localization + lambda_repr * L_repr + lambda_rel * L_rel + lambda_logits * L_logits + lambda_context * L_context + lambda_directed * L_directed`.
 
 - Detection and localization reuse the Teacher's `loss_fn`: BCEWithLogits for detection and per-window candidate CE for ground-truth anomalous windows with a mapped single root cause. Batches without valid localization labels still train detection.
 - Representation loss is MSE between L2-normalized `h_student` and post-GAT `h_teacher`, over valid nodes. Hidden dimensions must match.
@@ -76,6 +78,55 @@ The objective is `L_detection + lambda_loc * L_localization + lambda_repr * L_re
 Before distillation, the loader checks exact metadata (service order, features, normalization, protocol), source manifest identity, and every training window's feature tensor, service IDs, candidates, labels, and window ID. Each batch also checks the Teacher output's window IDs, membership, service IDs, and node count. Student and Teacher share the same batch node tensor and ordering. Existing Teacher checkpoints do not contain a manifest hash, so their historical split provenance still relies on pairing them with their original cache; new Student checkpoints record the source manifest hash.
 
 Training histories report each unweighted loss and its count, including the eligible labeled windows used for logits distillation. Epoch losses are weighted by these counts. `training_audit.json` reports optimizer updates and verifies that Teacher parameters/buffers and gradients remained unchanged.
+
+## Directed multi-hop relations
+
+This is a project-specific training objective. Set `lambda_directed` to a positive weight to enable it independently of `lambda_rel`. Existing configs default to zero. The new configs use weight 1, temperature 0.25 and at most two hops. These are starting values. The logits temperature remains independent.
+
+1. Build a binary adjacency per window from observed `original_edge_index` only. Exclude self-loops, padded or invalid endpoints, cross-window edges, synthetic reverse messages and static supplements. A real reverse call is retained. One-hop pairs come from A. Two-hop pairs come from nonzero entries of A² excluding the diagonal and direct calls. Multiple paths count once. A path within a window indicates reachability and may combine calls from different traces.
+2. For caller i and destination j use `cos(local[i], final[j])`. The caller state comes from the temporal encoder and the destination state comes from the Teacher graph encoder or Student refinement MLP. Reversing a pair changes both roles. This measures representation similarity, not causal influence or GAT attention. Within each model the two widths must match. The loss introduces no learned projections or new inference parameters.
+3. For each caller and hop, divide scores by the temperature, append a fixed zero logit, and apply softmax over eligible destinations and that reference. For A → B → C, A has one destination at each distance. The reference lets a single-destination row provide a gradient. Without it a singleton softmax would always equal one.
+4. Average KL(Teacher || Student) over nonempty (window, caller, hop) rows from normal and anomalous training windows. An empty batch of relations contributes zero. `history.json` logs unweighted `directed`, `directed_1hop` and `directed_2hop` losses and row counts. Only the combined loss enters the objective. Zero counts for an entire epoch indicate absent supervision for the corresponding hop.
+
+The implementation uses dense [batch, max services, max services] masks for these small service graphs. The Teacher's final states may incorporate its usual static topology. Validation, test and deployment use only Student node inputs.
+
+## Matched Student experiments
+
+See the [SN screening and three-seed results](../reports/DIRECTED_DISTILLATION.md) for a worked comparison and the TT and RE2-OB smoke checks.
+
+Use a graph cache and its matching Teacher. Point `--nodes` at an existing node export to avoid repeating conversion. The runner exports once if omitted. Give each invocation a fresh output directory. The following example uses the small TT fixture.
+
+```bash
+export CACHE_DIR=artifacts/tt-smoke
+export TEACHER_CHECKPOINT=artifacts/tt-smoke-model/best.pt
+export NODE_CACHE_DIR=artifacts/tt-student-nodes
+DEVICE=cpu EPOCHS=1 bash scripts/train_student.sh context_directed
+
+.venv/bin/python -m student.ablation --cache "$CACHE_DIR" --nodes "$NODE_CACHE_DIR" \
+  --teacher-checkpoint "$TEACHER_CHECKPOINT" --output artifacts/tt-kd-screen \
+  --plan screen --epochs 1 --device cpu
+```
+
+For full experiments, use a separate cache and Teacher for each app, omit `--epochs 1` and choose the device. All groups keep the same context-aware localization head, supervision, Student initialization and shuffle order within a seed. The runner uses the dimensions in `student_context_directed.json`, enables each requested loss at weight 1 and disables all others. Equal weights do not imply equal gradient magnitudes. S means supervision alone.
+
+| Plan | Modes | Question |
+|---|---|---|
+| `core` (default) | S, LC, D, LCD | Does D help on its own or alongside the previous LC baseline? |
+| `screen` | Core + L, C, P, R, LCP, LCR, LCD1, LCDsym, LCPD, LCRD, LCPRD | How do single losses, added relations, hop count and scoring direction affect ranking? |
+| `full` | All 32 on/off combinations, including S | What interactions are missed by screening? |
+| `--modes S LC R D LCD` | Explicit subset in L, C, P, R, D order | Confirm selected configurations with multiple seeds. |
+
+`LCD1` restricts D to one hop. `LCDsym` averages the two role scores for each pair while retaining directed reachability. This isolates score asymmetry. R and D also differ in their targets and losses, so comparing R with D alone cannot isolate direction.
+
+```bash
+.venv/bin/python -m student.ablation --cache "$CACHE_DIR" --nodes "$NODE_CACHE_DIR" \
+  --teacher-checkpoint "$TEACHER_CHECKPOINT" --output artifacts/student-kd-confirm \
+  --modes S LC R D LCD LCDsym --device cuda --seeds 42 43 44 --test-finalists
+```
+
+Each Student seed uses the same frozen Teacher. The default is 20 epochs, batch size 16 and `--min-validation-f1 0.995`. Each epoch uses the validation F1-optimal threshold. Epoch selection prioritizes gated MRR among checkpoints meeting the F1 floor and otherwise prioritizes F1. `validation.csv` records per-seed selected epochs (one-based), metrics and relation coverage. `summary.csv` applies the same selection rule to mean validation metrics and includes sample standard deviations. Exact ties retain plan order. Inspect coverage before interpreting any improvements. The runner requires mapped validation roots.
+
+By default the runner never evaluates test predictions. `--test-finalists` freezes selection first, then writes `test.csv` for the validation winner and included core controls. Individual checkpoints, configs, histories and audits are under `seed-<seed>/<mode>/`. Historical random-window splits can share events and telemetry across splits. Use event-isolated data for claims about unseen incidents.
 
 ## Evaluation and node-only inference
 

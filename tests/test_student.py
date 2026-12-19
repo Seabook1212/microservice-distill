@@ -171,3 +171,97 @@ def test_node_export_has_no_edges_and_keeps_normalization(tmp_path):
     assert 'edge_index' not in exported and 'edge_attr' not in exported
     assert all('edges' not in r for r in json.loads((tmp_path/'nodes'/'manifest.json').read_text()))
     torch.testing.assert_close(exported.x[...,:len(FEATURES)],(d.x[...,:len(FEATURES)]-1)/2)
+
+
+def test_shortest_observed_hops_stay_in_window():
+    from student.distill import hop_masks
+
+    # 0->1->2 and 0->3->2, shortcut 1->3, real reverse 1->0, isolated 4.
+    graph = sample(5, [[0, 1, 0, 3, 1, 1, 0], [1, 2, 3, 2, 3, 0, 1]])
+    graph.edge_index = torch.cat([graph.edge_index, graph.edge_index.flip(0),
+                                  torch.tensor([[0, 2], [2, 4]])], dim=1)
+    other = sample(3, [[0, 1], [1, 2]])
+    other.valid_node[1] = False
+    batch = Batch.from_data_list([graph, other, sample(2)])
+    extra = torch.tensor([[0, 5, 2, -1, 9], [5, 7, 2, 1, 10]])
+    batch.original_edge_index = torch.cat([batch.original_edge_index, extra], dim=1)
+    one, two = hop_masks(batch, batch.valid_node, 2)
+    assert one.shape == (3, 5, 5)
+    assert one[0].nonzero().tolist() == [[0, 1], [0, 3], [1, 0], [1, 2], [1, 3], [3, 2]]
+    assert two.nonzero().tolist() == [[0, 0, 2]]
+    assert one[1:].nonzero().tolist() == [[0, 0, 2]]
+    assert len(hop_masks(batch, batch.valid_node, 1)) == 1
+
+
+def test_directed_kl_single_target_reversal_and_gradient():
+    from student.distill import directed_loss
+
+    batch = Batch.from_data_list([sample(2, [[0], [1]], positive=False)])
+    local = torch.eye(2, requires_grad=True)
+    teacher = dict(h_local=local, h_teacher=torch.tensor([[1., 0.], [1., 0.]], requires_grad=True))
+    student = dict(h_local_student=torch.eye(2, requires_grad=True),
+                   h_student=torch.eye(2, requires_grad=True))
+    loss, counts = directed_loss(student, teacher, batch, batch.valid_node, temperature=1.)
+    probs = torch.tensor([1., 0.]).softmax(0)
+    expected = (probs * (2 * probs).log()).sum()
+    torch.testing.assert_close(loss['directed'], expected)
+    assert counts == dict(directed=1, directed_1hop=1, directed_2hop=0)
+    loss['directed'].backward()
+    assert student['h_local_student'].grad[0].abs().sum() > 0
+    assert student['h_student'].grad[1].abs().sum() > 0
+    assert all(t.grad is None for t in teacher.values())
+    batch.original_edge_index = batch.original_edge_index.flip(0)
+    reverse, _ = directed_loss(student, teacher, batch, batch.valid_node)
+    torch.testing.assert_close(reverse['directed'], torch.tensor(0.))
+    symmetric, _ = directed_loss(student, teacher, batch, batch.valid_node, symmetric=True)
+    assert symmetric['directed'] > 0
+
+
+def test_directed_mixed_batch_and_node_only_reload(tmp_path):
+    from student.cli import load_student
+    torch.manual_seed(42)
+    batch = Batch.from_data_list([sample(4, [[0, 0, 1], [1, 3, 2]], False), sample(2, positive=False)])
+    model = Student(34, 8, 8, context_localization=True)
+    teacher = Teacher(34, 9, hidden=8, heads=2).requires_grad_(False).eval()
+    with torch.no_grad():
+        target = teacher(batch)
+    opt = torch.optim.AdamW(model.parameters())
+    out = model(batch.x, batch.batch)
+    weights = dict(lambda_loc=1, lambda_repr=0, lambda_rel=0, lambda_directed=1)
+    total, terms, counts = objective(out, batch, weights, target)
+    assert counts['localization'] == 0
+    assert (counts['directed_1hop'], counts['directed_2hop']) == (2, 1)
+    torch.testing.assert_close(terms['directed'], (2*terms['directed_1hop'] + terms['directed_2hop'])/3)
+    torch.testing.assert_close(total, terms['detection'] + terms['directed'])
+    assert terms['directed_2hop'] > 0
+    terms['directed'].backward()
+    assert model.gru.weight_ih_l0.grad.abs().sum() > 0
+    assert model.refine[-1].weight.grad.abs().sum() > 0
+    opt.step()
+    state = dict(kind='student', model=model.state_dict(),
+                 model_config=dict(node_dim=34, hidden=8, output_dim=8, context_localization=True))
+    torch.save(state, tmp_path/'best.pt')
+    reloaded, _ = load_student(tmp_path/'best.pt', 'cpu')
+    after = reloaded(batch.x, batch.batch)
+    torch.testing.assert_close(after['h_student'], model(batch.x, batch.batch)['h_student'])
+    assert not torch.equal(out['h_student'], after['h_student'])
+    batch.original_edge_index = torch.empty(2, 0, dtype=torch.long)
+    empty, terms, counts = objective(after, batch, weights, target)
+    assert counts['directed'] == 0 and terms['directed'] == 0
+    assert torch.isfinite(empty)
+    empty.backward()
+    assert all(p.grad is None for p in teacher.parameters())
+
+
+def test_distillation_plans_and_validation_selection():
+    from student.ablation import FULL, SCREEN, WEIGHTS, configuration, summarize
+    assert len({tuple(configuration(m, 42)[k] for k in WEIGHTS.values()) for m in FULL}) == 32
+    assert all(configuration(m, 42)['model']['context_localization'] for m in SCREEN)
+    assert configuration('LCD1', 42)['directed']['max_hops'] == 1
+    assert configuration('LCDsym', 42)['directed']['symmetric']
+    assert not configuration('LCD', 42)['lambda_rel']
+    rows = [dict(mode=m, f1=f, gated_mrr=r, gated_top1=r, gated_top3=1., gated_top5=1.)
+            for m, f, r in [('S', .99, .99), ('LC', 1., .90), ('LCD', .996, .99), ('LCD', .996, .79)]]
+    result = summarize(rows, .995)
+    assert [r['mode'] for r in result] == ['LC', 'LCD', 'S']
+    assert result[1]['gated_mrr_std'] > 0

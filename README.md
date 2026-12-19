@@ -149,9 +149,9 @@ Set `CONTEXT_LOCALIZATION=1` to give the shared per-service localization head bo
 
 ## Student and knowledge distillation
 
-A graph-free Student now supports supervised training, representation distillation, relation distillation, and both distillation losses together. It reuses the Teacher's node features, normalization, labels, and cached splits. Its inference API needs only node sequences, window membership, service IDs for ranking, and optional masks; no Teacher or call graph is required.
+The graph-free Student supports supervised training and five independently weighted losses for node representations, unordered relations, localization logits, window context and directed one- and two-hop relations. It reuses the Teacher's node features, normalization, labels, and cached splits. Its inference API needs only node sequences, window membership, service IDs for ranking, and optional masks; no Teacher or call graph is required.
 
-See [Student usage and architecture](docs/STUDENT.md) for node export, four mode configs, training/evaluation/inference commands, frozen-Teacher checks, and matched latency comparisons. Existing Teacher commands and model behavior remain unchanged.
+See [Student usage and architecture](docs/STUDENT.md) for node export, training, evaluation, inference, frozen-Teacher checks and matched latency comparisons. The [Student ablation runner](docs/STUDENT.md#matched-student-experiments) compares four core variants, a 15-run screen or all 32 loss combinations on validation. Existing Teacher commands and model behavior remain unchanged.
 
 ## Teacher encoder comparisons
 

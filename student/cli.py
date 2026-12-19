@@ -52,7 +52,8 @@ def train(args):
     if args.min_validation_f1 is not None:
         cfg['min_validation_f1'] = args.min_validation_f1
     weights = {k: float(cfg.get(k, 0 if k != 'lambda_loc' else 1))
-               for k in ('lambda_loc', 'lambda_repr', 'lambda_rel', 'lambda_logits', 'lambda_context')}
+               for k in ('lambda_loc', 'lambda_repr', 'lambda_rel', 'lambda_logits', 'lambda_context',
+                         'lambda_directed')}
     if any(not np.isfinite(v) or v < 0 for v in weights.values()):
         raise ValueError('Loss weights must be finite and nonnegative')
     temperature = float(cfg.get('logits_temperature', 2.0))
@@ -67,7 +68,7 @@ def train(args):
         graph_meta = json.loads((Path(args.cache) / 'metadata.json').read_text())
         if graph_meta != nodes.meta or manifest_hash(args.cache) != nodes.export_meta['source_manifest_sha256']:
             raise ValueError('Graph and node caches must use identical metadata and split manifests')
-    kd = any(weights[k] for k in ('lambda_repr', 'lambda_rel', 'lambda_logits', 'lambda_context'))
+    kd = any(v for k, v in weights.items() if k != 'lambda_loc')
     teacher = None; teacher_state = {}; teacher_path = None; before = None
     if kd:
         teacher_path = args.teacher_checkpoint or cfg.get('teacher_checkpoint')
@@ -97,6 +98,8 @@ def train(args):
     model = Student(**model_cfg).to(device)
     if (weights['lambda_repr'] or weights['lambda_context']) and model_cfg['output_dim'] != teacher_state['model_config'].get('hidden', 64):
         raise ValueError('Student output_dim must equal Teacher hidden for representation or context distillation')
+    if weights['lambda_directed'] and model_cfg['hidden'] != model_cfg['output_dim']:
+        raise ValueError('Directed distillation requires Student hidden == output_dim')
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.get('lr', .001))
     batch_size = args.batch_size if args.batch_size is not None else cfg.get('batch_size', 16)
     epochs = args.epochs if args.epochs is not None else cfg.get('epochs', 20)
@@ -107,8 +110,7 @@ def train(args):
     out = Path(args.output); out.mkdir(parents=True, exist_ok=True)
     history = []; best = (-1., -1., -1.); updates = 0
     for epoch in range(epochs):
-        model.train(); sums = dict.fromkeys(('detection', 'localization', 'representation', 'relation', 'logits', 'context'), 0.)
-        counts = dict.fromkeys(sums, 0)
+        model.train(); sums, counts = {}, {}
         for batch in loader:
             batch = batch.to(device)
             valid = getattr(batch, 'valid_node', torch.ones_like(batch.service_id, dtype=torch.bool))
@@ -119,12 +121,13 @@ def train(args):
                     target = teacher(batch)
             opt.zero_grad()
             output = model(batch.x, batch.batch, valid)
-            loss, terms, n = objective(output, batch, weights, target, temperature)
+            loss, terms, n = objective(output, batch, weights, target, temperature, cfg.get('directed'))
             if not torch.isfinite(loss):
                 raise ValueError('Nonfinite Student loss')
             loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(), 5); opt.step(); updates += 1
-            for key in sums:
-                sums[key] += float(terms[key].detach()) * n[key]; counts[key] += n[key]
+            for key, term in terms.items():
+                sums[key] = sums.get(key, 0.) + float(term.detach()) * n[key]
+                counts[key] = counts.get(key, 0) + n[key]
         rows, _ = predict(BatchAdapter(model), DataLoader(val, batch_size=batch_size), device)
         threshold = threshold_from(rows); report = metrics(rows, threshold)
         entry = dict(epoch=epoch, losses={k: sums[k] / max(counts[k], 1) for k in sums},
@@ -132,6 +135,10 @@ def train(args):
         history.append(entry); print(json.dumps(entry), flush=True)
         if epoch == 0 and weights['lambda_rel'] and counts['relation'] == 0:
             print('Relation distillation is enabled but the training cache has no eligible observed call pairs.', flush=True)
+        if epoch == 0 and weights['lambda_directed']:
+            for hop in ('directed_1hop', 'directed_2hop'):
+                if counts.get(hop) == 0:
+                    print(f'No eligible callers for {hop} in this training cache.', flush=True)
         if epoch == 0 and weights['lambda_logits'] and counts['logits'] == 0:
             raise ValueError('Logits distillation requires labeled fault windows with at least two valid candidates')
         score = checkpoint_score(report, cfg.get('min_validation_f1'))
@@ -170,7 +177,8 @@ def evaluate(args):
                   source_manifest_sha256=ds.export_meta['source_manifest_sha256'],
                   min_validation_f1=state['config'].get('min_validation_f1'),
                   context_localization=state['model_config'].get('context_localization', False),
-                  lambda_context=state['config'].get('lambda_context', 0))
+                  lambda_context=state['config'].get('lambda_context', 0),
+                  lambda_directed=state['config'].get('lambda_directed', 0))
     for row in rows:
         row['ranking'] = [ds.meta['services'][i] for i in row['ranking']]
         row['alert'] = row['probability'] >= state['threshold']
