@@ -452,6 +452,12 @@ def make_graph(start, end, metrics, logs, calls, n, cfg, *, node_only=False, log
                 service_id=torch.arange(n), candidate=torch.ones(n,dtype=torch.bool), num_nodes=n)
     if node_only:
         return data, []
+    return add_call_edges(data, groups, start, t, cfg)
+
+
+def add_call_edges(data, groups, start, t, cfg):
+    """Attach observed calls and reverse messages for exactly the selected interval."""
+    step = cfg['slice_seconds']
     edges, attrs, evidence = [], [], []
     for pair, cs in sorted(groups.items()):
         latency = [c[3] for c in cs]; errors = [c[4] for c in cs if c[4] is not None]; timeouts = [c[5] for c in cs if c[5] is not None]

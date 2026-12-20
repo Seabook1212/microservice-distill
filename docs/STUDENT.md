@@ -97,6 +97,56 @@ This is a project-specific training objective. Set `lambda_directed` to a positi
 
 The implementation uses dense [batch, max services, max services] masks for these small service graphs. The Teacher's final states may incorporate its usual static topology. Validation, test and deployment use only Student node inputs.
 
+## Within-window temporal distillation
+
+The optional temporal loss teaches a Student how service representations evolve within a single window. It works with a frozen GRU + GATv2 Teacher, including the Edge GRU and TT static topology options. All existing Student configurations default to `off`. Setting the temporal weight to zero also skips target generation.
+
+For each selected slice `t`, the Teacher sees normalized node slices through `t` and calls completed in `(start, start + t * slice_seconds]`. It recomputes the edge statistics, reverse messages, optional edge sequences and TT static links for that prefix. Its target is the service representation **after** graph attention. The same full-window checkpoint is applied to shorter prefixes, so early representations may be less reliable. No early detection or localization labels are inferred.
+
+The Student runs its own unidirectional GRU once per window and applies its shared refinement MLP to the selected hidden states. Let `s[t]` and `h[t]` be the resulting Student and Teacher vectors after separate L2 normalization. The training tensor has shape `[total_nodes, K, D]` for K selected steps. All valid services in normal and abnormal training windows participate, including isolated services.
+
+| Mode | Training target | Count per valid service |
+| --- | --- | ---: |
+| `off` | Original objective | 0 |
+| `state` (A) | Mean squared error across features between `s[t]` and `h[t]` at every selected step | K |
+| `delta` (B) | Squared L2 distance between `s[t] - s[previous]` and `h[t] - h[previous]` at consecutive selected steps | K − 1 |
+
+Each loss is averaged over its counted items and added as `lambda_temporal * loss`. B compares changes directly, without dividing by elapsed time. The two reductions have different scales. Treat 0.1 as a starting weight and tune each on validation. With P enabled, A also includes the final state already supervised by P. Topology weighting still applies only to P and R. No transition spans windows, and there are no extra parameters or targets at inference.
+
+### Run the three-way comparison
+
+Use a completed `scripts/compare_edge_gru.sh` directory with its original graph cache. Replace the example directory with the actual path for TT, SN or RE2-OB.
+
+```bash
+RUN=artifacts/re2ob-edge-gru.XXXXXX
+DEVICE=cuda bash scripts/compare_temporal_kd.sh "$RUN"
+
+# Repeat with the paired Teacher without Edge GRU
+DEVICE=cuda TEACHER_VARIANT=baseline bash scripts/compare_temporal_kd.sh "$RUN"
+
+# Use every time slice and repeat across three Student seeds
+DEVICE=cuda TEMPORAL_STEPS="1 2 3 4 5 6 7 8 9 10" SEEDS="42 43 44" \
+  bash scripts/compare_temporal_kd.sh "$RUN"
+```
+
+The script runs `student.ablation --plan temporal --test-finalists` with LCPR-topology, LCPR-topology-state and LCPR-topology-delta. The three runs share the split, frozen checkpoint, initialization and shuffle seed within each replicate. Defaults are 20 epochs, batch size 16, seed 42, influence strength 2 and a validation F1 floor of 0.995. The existing selection rule prefers gated MRR among eligible checkpoints and otherwise prioritizes F1. All three test evaluations use their own fixed validation thresholds. Retain the original split caveat for overlapping random TT and SN windows.
+
+The script reads `$RUN/cache` and `$RUN/edge-gru/model/best.pt` by default. Set `CACHE_DIR` if the paired experiment reused an external graph cache. Set both `CACHE_DIR` and `TEACHER_CHECKPOINT` to run without a directory argument. Optionally set `NODE_CACHE_DIR` to an existing matching export.
+
+The first active run needs the original trace data to recover exact prefix quantiles. Use `DATA_ROOT` if the original raw dataset moved. Frozen intermediate targets are stored in a memory-mapped float32 file with shape `[training_windows, services, K-1, D]`. The last step comes from the ordinary full-window Teacher forward pass. The cache is shared across modes and seeds. Set `TEMPORAL_CACHE` to reuse it across commands. Changing Teacher weights, metadata, manifest, static topology or steps requires a new target directory.
+
+Under `artifacts/temporal-kd.*/results/`, inspect `summary.csv` for validation ranking, `validation.csv` for selected-epoch training loss, counts and timings, and `test.csv` for held-out metrics. `prefix_seconds` measures target preparation or reopening. `training_seconds` includes epochs, validation and checkpoint writes and excludes cache construction and alignment checks. Each run stores all epochs and the frozen-Teacher check in `model/history.json` and `model/training_audit.json`.
+
+### Enable one mode on an existing Student configuration
+
+```bash
+CACHE_DIR="$RUN/cache" TEACHER_CHECKPOINT="$RUN/edge-gru/model/best.pt" \
+  TEMPORAL_MODE=delta TEMPORAL_STEPS="3 6 10" LAMBDA_TEMPORAL=0.1 \
+  DEVICE=cuda bash scripts/train_student.sh lcr
+```
+
+For `student.cli train`, use `--temporal-mode off|state|delta`, `--temporal-steps 3 6 10`, `--lambda-temporal 0.1`, `--temporal-cache` and `--data-root`. The first three override the top-level JSON keys `temporal_mode`, `temporal_steps` and `lambda_temporal`. Steps are one-based slice indices. Supply at least two strictly increasing indices ending at the final slice. The default 3, 6, 10 gives two changes, from 3 to 6 and from 6 to 10.
+
 ## Matched Student experiments
 
 See the [SN screening and three-seed results](../reports/DIRECTED_DISTILLATION.md) for a worked comparison and the TT and RE2-OB smoke checks.

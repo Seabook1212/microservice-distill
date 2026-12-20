@@ -161,6 +161,8 @@ The same training and evaluation commands support GRU, MambaSL and a temporal Tr
 
 Run `DEVICE=cuda bash scripts/compare_edge_gru.sh sn` to compare the baseline GRU + GATv2 Teacher with an optional GRU for directed call edges. Use `tt` or `re2ob` for the other datasets. Both runs share one new window cache. See the [Edge GRU experiment](docs/teacher-encoders.md#edge-gru-experiment) for split settings, cache reuse, and coverage checks.
 
+Pass the resulting run directory to `DEVICE=cuda bash scripts/compare_temporal_kd.sh <run-directory>` to compare LCPR-topology with [within-window state and change distillation](docs/STUDENT.md#within-window-temporal-distillation). Both variants share frozen Teacher targets and keep Student inference graph-free.
+
 ## Eadro baseline
 
 See the [independent Eadro reproduction](eadro/README.md) for preprocessing, training and evaluation commands. The baseline can match an existing Teacher window manifest while rebuilding Eadro's own modality inputs and fixed service graph.

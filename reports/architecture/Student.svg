@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+<rect width="1600" height="900" fill="#FFFFFF"/>
+<g id="Heading">
+<text x="50" y="77.86" font-family="Arial, sans-serif" font-size="49" font-weight="700" text-anchor="start" fill="#10263F">Student architecture</text>
+<text x="51" y="126.94" font-family="Arial, sans-serif" font-size="26" font-weight="400" text-anchor="start" fill="#415A72">The Student ranks services using their telemetry and a shared window context.</text>
+<rect x="1226" y="43" width="30" height="13" rx="2" fill="#B2DAD8" stroke="none" stroke-width="1.6"/>
+<rect x="1258" y="43" width="30" height="13" rx="2" fill="#B2DAD8" stroke="none" stroke-width="1.6"/>
+<rect x="1290" y="43" width="30" height="13" rx="2" fill="#B2DAD8" stroke="none" stroke-width="1.6"/>
+<rect x="1322" y="43" width="30" height="13" rx="2" fill="#B2DAD8" stroke="none" stroke-width="1.6"/>
+<rect x="1354" y="43" width="30" height="13" rx="2" fill="#B2DAD8" stroke="none" stroke-width="1.6"/>
+<rect x="1386" y="43" width="30" height="13" rx="2" fill="#B2DAD8" stroke="none" stroke-width="1.6"/>
+<rect x="1418" y="43" width="30" height="13" rx="2" fill="#B2DAD8" stroke="none" stroke-width="1.6"/>
+<rect x="1450" y="43" width="30" height="13" rx="2" fill="#B2DAD8" stroke="none" stroke-width="1.6"/>
+<rect x="1482" y="43" width="30" height="13" rx="2" fill="#B2DAD8" stroke="none" stroke-width="1.6"/>
+<rect x="1514" y="43" width="30" height="13" rx="2" fill="#006E70" stroke="none" stroke-width="1.6"/>
+<text x="1385" y="93.91" font-family="Arial, sans-serif" font-size="23" font-weight="700" text-anchor="middle" fill="#415A72">10 s window  /  1 s slices</text>
+<line x1="50" y1="154" x2="1550" y2="154" stroke="#CDD9E4" stroke-width="2" stroke-linecap="round"/>
+<text x="50" y="201.54" font-family="Arial, sans-serif" font-size="19" font-weight="700" text-anchor="start" fill="#516A80">01   INPUT</text>
+<text x="399" y="201.54" font-family="Arial, sans-serif" font-size="19" font-weight="700" text-anchor="start" fill="#516A80">02   TEMPORAL ENCODING</text>
+<text x="758" y="201.54" font-family="Arial, sans-serif" font-size="19" font-weight="700" text-anchor="start" fill="#516A80">03   SERVICE ENCODING</text>
+<text x="1153" y="201.54" font-family="Arial, sans-serif" font-size="19" font-weight="700" text-anchor="start" fill="#516A80">04   TASK HEADS</text>
+</g>
+<g id="Service-telemetry">
+<rect x="50" y="229" width="294" height="220" rx="14" fill="#EBF8F6" stroke="#AADFD9" stroke-width="1.6"/>
+<text x="71" y="275.29" font-family="Arial, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#006E70">Service telemetry</text>
+<text x="71" y="321.91" font-family="Arial, sans-serif" font-size="23" font-weight="400" text-anchor="start" fill="#10263F">Metrics and logs</text>
+<text x="71" y="352.57" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="start" fill="#10263F">In/out trace summaries</text>
+<text x="71" y="383.57" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="start" fill="#10263F">Observation masks</text>
+<text x="71" y="427.26" font-family="Arial, sans-serif" font-size="24" font-weight="700" text-anchor="start" fill="#006E70">[N, 10, F]</text>
+</g>
+<g id="Service-sequence-encoder">
+<rect x="399" y="229" width="302" height="220" rx="14" fill="#FFFFFF" stroke="#AADFD9" stroke-width="1.6"/>
+<text x="422" y="275.29" font-family="Arial, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#006E70">Node GRU</text>
+<text x="422" y="321.91" font-family="Arial, sans-serif" font-size="23" font-weight="400" text-anchor="start" fill="#10263F">Linear + ReLU</text>
+<text x="422" y="352.57" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="start" fill="#10263F">Shared across services</text>
+<text x="422" y="383.91" font-family="Arial, sans-serif" font-size="23" font-weight="400" text-anchor="start" fill="#10263F">64 hidden units</text>
+<text x="422" y="427.26" font-family="Arial, sans-serif" font-size="24" font-weight="700" text-anchor="start" fill="#006E70">[N, 64]</text>
+</g>
+<g id="Node-flow">
+<line x1="345" y1="339" x2="388.0" y2="339.0" stroke="#006E70" stroke-width="3" stroke-linecap="round"/>
+<polygon points="397,339 386.0,332.95 386.0,345.05" fill="#006E70"/>
+<line x1="702" y1="339" x2="747.0" y2="339.0" stroke="#006E70" stroke-width="3" stroke-linecap="round"/>
+<polygon points="756,339 745.0,332.95 745.0,345.05" fill="#006E70"/>
+</g>
+<g id="Anomaly-detection">
+<rect x="1153" y="229" width="397" height="220" rx="14" fill="#EFF4FF" stroke="#C8D8F7" stroke-width="1.6"/>
+<text x="1178" y="275.63" font-family="Arial, sans-serif" font-size="28" font-weight="700" text-anchor="start" fill="#244FB6">Anomaly detection</text>
+<text x="1178" y="319.57" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="start" fill="#10263F">Mean + max pooling over services</text>
+<text x="1178" y="353.91" font-family="Arial, sans-serif" font-size="23" font-weight="700" text-anchor="start" fill="#10263F">128-D context</text>
+<line x1="1345" y1="345" x2="1365.0" y2="345.0" stroke="#244FB6" stroke-width="2.4" stroke-linecap="round"/>
+<polygon points="1372,345 1363.0,340.05 1363.0,349.95" fill="#244FB6"/>
+<text x="1381" y="353.57" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="start" fill="#10263F">MLP + sigmoid</text>
+<line x1="1178" y1="380" x2="1525" y2="380" stroke="#C8D8F7" stroke-width="1.7" stroke-linecap="round"/>
+<text x="1178" y="421.57" font-family="Arial, sans-serif" font-size="22" font-weight="700" text-anchor="start" fill="#244FB6">Anomaly probability per window</text>
+</g>
+<g id="Root-cause-localization">
+<rect x="1153" y="492" width="397" height="220" rx="14" fill="#EFF4FF" stroke="#C8D8F7" stroke-width="1.6"/>
+<text x="1178" y="538.63" font-family="Arial, sans-serif" font-size="28" font-weight="700" text-anchor="start" fill="#244FB6">Root cause localization</text>
+<text x="1178" y="582.91" font-family="Arial, sans-serif" font-size="23" font-weight="400" text-anchor="start" fill="#10263F">Service vector + context</text>
+<text x="1178" y="616.91" font-family="Arial, sans-serif" font-size="23" font-weight="700" text-anchor="start" fill="#10263F">64 + 128 = 192</text>
+<line x1="1345" y1="608" x2="1365.0" y2="608.0" stroke="#244FB6" stroke-width="2.4" stroke-linecap="round"/>
+<polygon points="1372,608 1363.0,603.05 1363.0,612.95" fill="#244FB6"/>
+<text x="1381" y="616.57" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="start" fill="#10263F">Shared MLP</text>
+<line x1="1178" y1="643" x2="1525" y2="643" stroke="#C8D8F7" stroke-width="1.7" stroke-linecap="round"/>
+<text x="1178" y="684.91" font-family="Arial, sans-serif" font-size="23" font-weight="700" text-anchor="start" fill="#244FB6">Top-K services on alert</text>
+</g>
+<g id="Window-context">
+<line x1="1351" y1="450" x2="1351.0" y2="482.0" stroke="#244FB6" stroke-width="2.6" stroke-linecap="round"/>
+<polygon points="1351,490 1356.5,480.0 1345.5,480.0" fill="#244FB6"/>
+<text x="1365" y="476.54" font-family="Arial, sans-serif" font-size="19" font-weight="700" text-anchor="start" fill="#244FB6">128-D context</text>
+</g>
+<g id="Independent-service-transformation">
+<rect x="758" y="229" width="337" height="220" rx="16" fill="#112C48" stroke="none" stroke-width="1.6"/>
+<text x="926.5" y="275.63" font-family="Arial, sans-serif" font-size="28" font-weight="700" text-anchor="middle" fill="#FFFFFF">Shared MLP</text>
+<text x="926.5" y="320.91" font-family="Arial, sans-serif" font-size="23" font-weight="400" text-anchor="middle" fill="#D7E8F4">Linear → ReLU → Linear</text>
+<text x="926.5" y="352.91" font-family="Arial, sans-serif" font-size="23" font-weight="400" text-anchor="middle" fill="#D7E8F4">Applied per service</text>
+<text x="926.5" y="394.26" font-family="Arial, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#72EBDA">Student embeddings</text>
+<text x="926.5" y="427.26" font-family="Arial, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#FFFFFF">[N, 64]</text>
+</g>
+<g id="Optional-training-supervision">
+<rect x="50" y="492" width="1045" height="220" rx="14" fill="#F5F7FA" stroke="#D1DCE7" stroke-width="1.6"/>
+<text x="73" y="537.94" font-family="Arial, sans-serif" font-size="26" font-weight="700" text-anchor="start" fill="#112C48">Training only</text>
+<text x="264" y="536.57" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="start" fill="#415A72">LCPR distillation targets from the frozen Teacher</text>
+<line x1="73" y1="561" x2="1072" y2="561" stroke="#D0DDE9" stroke-width="1.5" stroke-linecap="round"/>
+<circle cx="99" cy="635" r="23" fill="#112C48" stroke="none" stroke-width="2"/>
+<text x="99" y="643.26" font-family="Arial, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#FFFFFF">L</text>
+<text x="138" y="624.57" font-family="Arial, sans-serif" font-size="22" font-weight="700" text-anchor="start" fill="#10263F">Root cause</text>
+<text x="138" y="657.57" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="start" fill="#415A72">logits</text>
+<line x1="309" y1="588" x2="309" y2="684" stroke="#D0DDE9" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="350" cy="635" r="23" fill="#112C48" stroke="none" stroke-width="2"/>
+<text x="350" y="643.26" font-family="Arial, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#FFFFFF">C</text>
+<text x="389" y="624.57" font-family="Arial, sans-serif" font-size="22" font-weight="700" text-anchor="start" fill="#10263F">Window</text>
+<text x="389" y="657.57" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="start" fill="#415A72">context</text>
+<line x1="560" y1="588" x2="560" y2="684" stroke="#D0DDE9" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="601" cy="635" r="23" fill="#112C48" stroke="none" stroke-width="2"/>
+<text x="601" y="643.26" font-family="Arial, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#FFFFFF">P</text>
+<text x="640" y="624.57" font-family="Arial, sans-serif" font-size="22" font-weight="700" text-anchor="start" fill="#10263F">Service</text>
+<text x="640" y="657.57" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="start" fill="#415A72">embeddings</text>
+<line x1="811" y1="588" x2="811" y2="684" stroke="#D0DDE9" stroke-width="1.6" stroke-linecap="round"/>
+<circle cx="852" cy="635" r="23" fill="#112C48" stroke="none" stroke-width="2"/>
+<text x="852" y="643.26" font-family="Arial, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#FFFFFF">R</text>
+<text x="891" y="624.57" font-family="Arial, sans-serif" font-size="22" font-weight="700" text-anchor="start" fill="#10263F">Service pair</text>
+<text x="891" y="657.57" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="start" fill="#415A72">similarities</text>
+</g>
+<g id="Service-representations">
+<line x1="1095" y1="339" x2="1123" y2="339" stroke="#112C48" stroke-width="3" stroke-linecap="round"/>
+<line x1="1123" y1="339" x2="1123" y2="602" stroke="#112C48" stroke-width="3" stroke-linecap="round"/>
+<line x1="1123" y1="339" x2="1143.0" y2="339.0" stroke="#112C48" stroke-width="3" stroke-linecap="round"/>
+<polygon points="1151,339 1141.0,333.5 1141.0,344.5" fill="#112C48"/>
+<line x1="1123" y1="602" x2="1143.0" y2="602.0" stroke="#112C48" stroke-width="3" stroke-linecap="round"/>
+<polygon points="1151,602 1141.0,596.5 1141.0,607.5" fill="#112C48"/>
+<circle cx="1123" cy="339" r="5" fill="#112C48" stroke="none" stroke-width="2"/>
+</g>
+<g id="Notation-and-deployment">
+<line x1="50" y1="759" x2="1550" y2="759" stroke="#CDD9E4" stroke-width="2" stroke-linecap="round"/>
+<text x="50" y="810.57" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="start" fill="#415A72">N = services      F = features per service</text>
+<text x="50" y="855.57" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="start" fill="#415A72">Online inference uses service telemetry alone. It requires neither the Teacher nor a call graph.</text>
+</g>
+</svg>

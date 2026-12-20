@@ -22,7 +22,15 @@ args=()
 if [[ -n "${INFLUENCE:-}" ]]; then args+=(--influence "$INFLUENCE"); fi
 if [[ -n "${INFLUENCE_STRENGTH:-}" ]]; then args+=(--influence-strength "$INFLUENCE_STRENGTH"); fi
 if [[ -n "${CACHE_DIR:-}" ]]; then args+=(--cache "$CACHE_DIR"); fi
-if [[ "$mode" != supervised && -n "${TEACHER_CHECKPOINT:-}" ]]; then args+=(--teacher-checkpoint "$TEACHER_CHECKPOINT"); fi
+if [[ -n "${TEACHER_CHECKPOINT:-}" ]]; then args+=(--teacher-checkpoint "$TEACHER_CHECKPOINT"); fi
+if [[ -n "${TEMPORAL_MODE:-}" ]]; then args+=(--temporal-mode "$TEMPORAL_MODE"); fi
+if [[ -n "${TEMPORAL_STEPS:-}" ]]; then
+  read -r -a steps <<< "$TEMPORAL_STEPS"
+  args+=(--temporal-steps "${steps[@]}")
+fi
+if [[ -n "${LAMBDA_TEMPORAL:-}" ]]; then args+=(--lambda-temporal "$LAMBDA_TEMPORAL"); fi
+if [[ -n "${TEMPORAL_CACHE:-}" ]]; then args+=(--temporal-cache "$TEMPORAL_CACHE"); fi
+if [[ -n "${DATA_ROOT:-}" ]]; then args+=(--data-root "$DATA_ROOT"); fi
 if [[ -n "${EPOCHS:-}" ]]; then args+=(--epochs "$EPOCHS"); fi
 if [[ -n "${BATCH_SIZE:-}" ]]; then args+=(--batch-size "$BATCH_SIZE"); fi
 if [[ -n "${MIN_VALIDATION_F1:-}" ]]; then args+=(--min-validation-f1 "$MIN_VALIDATION_F1"); fi

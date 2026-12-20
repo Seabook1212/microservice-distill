@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import random
+import time
 from pathlib import Path
 import numpy as np
 import torch
@@ -12,7 +13,7 @@ from teacher.data import WindowDataset, dump
 from teacher.normalization import NodeNormalizer
 from .data import NodeDataset, export_nodes, manifest_hash
 from .model import Student, BatchAdapter
-from . import influence
+from . import influence, temporal
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / 'configs/student_lcr.json'
 
@@ -52,11 +53,25 @@ def assert_cache(ds, state):
 def train(args):
     from .distill import objective
     cfg = json.loads(Path(args.config).read_text())
+    temporal_mode = getattr(args, 'temporal_mode', None) or cfg.get('temporal_mode', 'off')
+    if temporal_mode not in temporal.MODES:
+        raise ValueError('Expected temporal_mode off, state or delta')
+    temporal_weight = getattr(args, 'lambda_temporal', None)
+    if temporal_weight is None:
+        temporal_weight = float(cfg.get('lambda_temporal', .1))
+    if not np.isfinite(temporal_weight) or temporal_weight < 0:
+        raise ValueError('Temporal weight must be finite and nonnegative')
+    if temporal_mode == 'off' or not temporal_weight:
+        temporal_mode, temporal_weight = 'off', 0.0
+    steps = getattr(args, 'temporal_steps', None) or cfg.get('temporal_steps', temporal.DEFAULT_STEPS)
+    if not temporal_weight:
+        steps = ()
+    cfg.update(temporal_mode=temporal_mode, temporal_steps=steps, lambda_temporal=temporal_weight)
     if args.min_validation_f1 is not None:
         cfg['min_validation_f1'] = args.min_validation_f1
     weights = {k: float(cfg.get(k, 0 if k != 'lambda_loc' else 1))
                for k in ('lambda_loc', 'lambda_repr', 'lambda_rel', 'lambda_logits', 'lambda_context',
-                         'lambda_directed')}
+                         'lambda_directed', 'lambda_temporal')}
     if any(not np.isfinite(v) or v < 0 for v in weights.values()):
         raise ValueError('Loss weights must be finite and nonnegative')
     mode = getattr(args, 'influence', None) or cfg.get('influence', 'off')
@@ -73,6 +88,8 @@ def train(args):
     seed = cfg.get('seed', 42)
     torch.manual_seed(seed); random.seed(seed); np.random.seed(seed)
     nodes = NodeDataset(args.nodes, 'train'); val = NodeDataset(args.nodes, 'val')
+    if temporal_weight:
+        temporal.validate_steps(steps, nodes.meta['config']['window_seconds'] // nodes.meta['config']['slice_seconds'])
     if args.cache:
         graph_meta = json.loads((Path(args.cache) / 'metadata.json').read_text())
         if graph_meta != nodes.meta or manifest_hash(args.cache) != nodes.export_meta['source_manifest_sha256']:
@@ -105,8 +122,9 @@ def train(args):
     # Teacher construction consumes RNG; reset so all ablations share initialization.
     torch.manual_seed(seed); random.seed(seed); np.random.seed(seed)
     model = Student(**model_cfg).to(device)
-    if (weights['lambda_repr'] or weights['lambda_context']) and model_cfg['output_dim'] != teacher_state['model_config'].get('hidden', 64):
-        raise ValueError('Student output_dim must equal Teacher hidden for representation or context distillation')
+    align_features = weights['lambda_repr'] or weights['lambda_context'] or temporal_weight
+    if align_features and model_cfg['output_dim'] != teacher_state['model_config'].get('hidden', 64):
+        raise ValueError('Student output_dim must equal Teacher hidden for representation, context or temporal distillation')
     if weights['lambda_directed'] and model_cfg['hidden'] != model_cfg['output_dim']:
         raise ValueError('Directed distillation requires Student hidden == output_dim')
     opt = torch.optim.AdamW(model.parameters(), lr=cfg.get('lr', .001))
@@ -114,10 +132,20 @@ def train(args):
     epochs = args.epochs if args.epochs is not None else cfg.get('epochs', 20)
     if batch_size < 1 or epochs < 1:
         raise ValueError('Batch size and epoch count must be positive')
+    prefix_seconds = 0.
+    if temporal_weight:
+        start = time.perf_counter()
+        prefix_dir = getattr(args, 'temporal_cache', None) or Path(args.output) / 'temporal-cache'
+        ds = temporal.TemporalDataset(ds, prefix_dir, teacher, teacher_state, before, steps,
+                                      batch_size, device, getattr(args, 'data_root', None))
+        prefix_seconds = time.perf_counter() - start
     loader = DataLoader(ds, batch_size=batch_size, shuffle=True,
                         generator=torch.Generator().manual_seed(seed))
     out = Path(args.output); out.mkdir(parents=True, exist_ok=True)
     history = []; best = (-1., -1., -1.); updates = 0
+    if device.type == 'cuda':
+        torch.cuda.synchronize(device)
+    start = time.perf_counter()
     for epoch in range(epochs):
         model.train(); sums, counts, influence_stats = {}, {}, {}
         for batch in loader:
@@ -129,9 +157,9 @@ def train(args):
                 with torch.no_grad():
                     target = teacher(batch)
             opt.zero_grad()
-            output = model(batch.x, batch.batch, valid)
+            output = model(batch.x, batch.batch, valid, temporal_steps=steps)
             loss, terms, n = objective(output, batch, weights, target, temperature, cfg.get('directed'),
-                                       mode, strength, influence_stats)
+                                       mode, strength, influence_stats, temporal_mode)
             if not torch.isfinite(loss):
                 raise ValueError('Nonfinite Student loss')
             loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(), 5); opt.step(); updates += 1
@@ -164,11 +192,16 @@ def train(args):
                             threshold=threshold, metadata=nodes.meta, config=cfg, epoch=epoch,
                             validation=report, manifest_sha256=nodes.export_meta['source_manifest_sha256'],
                             teacher_checkpoint=str(teacher_path) if teacher_path else None), out / 'best.pt')
+    if device.type == 'cuda':
+        torch.cuda.synchronize(device)
+    training_seconds = time.perf_counter() - start
     unchanged = teacher is None or (parameter_digest(teacher) == before and all(p.grad is None for p in teacher.parameters()))
     if not unchanged:
         raise AssertionError('Frozen Teacher changed during Student training')
     dump(out / 'history.json', history)
     dump(out / 'training_audit.json', dict(teacher_used=kd, teacher_unchanged=unchanged,
+                                         training_seconds=training_seconds, prefix_seconds=prefix_seconds,
+                                         temporal_mode=temporal_mode, temporal_steps=steps, lambda_temporal=temporal_weight,
                                          influence=mode, influence_strength=strength,
                                          teacher_digest=before, optimizer_updates=updates, device=str(device)))
 
@@ -196,6 +229,9 @@ def evaluate(args):
                   context_localization=state['model_config'].get('context_localization', False),
                   influence=state['config'].get('influence', 'off'),
                   influence_strength=state['config'].get('influence_strength', 0.),
+                  temporal_mode=state['config'].get('temporal_mode', 'off'),
+                  temporal_steps=state['config'].get('temporal_steps', []),
+                  lambda_temporal=state['config'].get('lambda_temporal', 0.),
                   lambda_repr=state['config'].get('lambda_repr', 0),
                   lambda_rel=state['config'].get('lambda_rel', 0),
                   lambda_logits=state['config'].get('lambda_logits', 0),
@@ -248,6 +284,11 @@ def main():
     p.add_argument('--epochs', type=int); p.add_argument('--batch-size', type=int)
     p.add_argument('--influence', choices=influence.MODES, help='Training-only weighting of P and R')
     p.add_argument('--influence-strength', type=float, help='Nonnegative strength, zero restores uniform weights')
+    p.add_argument('--temporal-mode', choices=temporal.MODES, help='Within-window distillation: off, state (A) or delta (B)')
+    p.add_argument('--temporal-steps', type=int, nargs='+', help='Increasing slice numbers including the final slice')
+    p.add_argument('--lambda-temporal', type=float, help='Temporal loss weight (default 0.1 when enabled)')
+    p.add_argument('--temporal-cache', help='Reusable directory for frozen Teacher prefix states')
+    p.add_argument('--data-root', help='Override raw trace root when building temporal targets')
     p.add_argument('--min-validation-f1', type=float, help='Prefer gated MRR among epochs meeting this validation F1 floor')
     p.add_argument('--context-localization', action='store_true', help='Use each window’s pooled context for per-service ranking')
     p.add_argument('--device', default='auto', choices=['auto','cpu','cuda'])
@@ -255,6 +296,9 @@ def main():
     p.add_argument('--input'); p.add_argument('--top-k', type=int, default=5)
     p.add_argument('--unnormalized', action='store_true', help='Input uses the checkpoint cache representation before z-score normalization')
     args = p.parse_args()
+    if args.command != 'train' and any(v is not None for v in (
+            args.temporal_mode, args.temporal_steps, args.lambda_temporal, args.temporal_cache, args.data_root)):
+        p.error('Temporal distillation options only apply to train')
     if args.command != 'train' and (args.influence is not None or args.influence_strength is not None):
         p.error('Influence options only apply to train')
     required = {

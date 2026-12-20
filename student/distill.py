@@ -111,8 +111,24 @@ def localization_logits_loss(student, teacher, batch, valid, temperature):
     return torch.stack(losses).mean() * temperature ** 2, len(losses)
 
 
+def temporal_loss(student, teacher, valid, mode):
+    """[nodes, snapshots, width]. Normalize each state before taking differences."""
+    if student.shape != teacher.shape or student.ndim != 3 or student.size(1) < 2:
+        raise ValueError('Temporal distillation requires matching node, snapshot and feature dimensions')
+    s = F.normalize(student[valid], dim=-1)
+    t = F.normalize(teacher.detach()[valid], dim=-1)
+    if mode == 'state':
+        error = (s - t).square().mean(-1)
+    elif mode == 'delta':
+        error = (s.diff(dim=1) - t.diff(dim=1)).square().sum(-1)
+    else:
+        raise ValueError('Active temporal distillation requires state or delta')
+    return error.sum() / max(error.numel(), 1), error.numel()
+
+
 def objective(output, batch, weights, target=None, temperature=2.0, directed_options=None,
-              influence='off', influence_strength=DEFAULT_STRENGTH, influence_stats=None):
+              influence='off', influence_strength=DEFAULT_STRENGTH, influence_stats=None,
+              temporal_mode='off'):
     supervised, det, loc, nloc = loss_fn(output, batch, weights['lambda_loc'])
     zero = output['h_student'].sum() * 0
     representation, relation, logits, context = zero, zero, zero, zero
@@ -120,9 +136,10 @@ def objective(output, batch, weights, target=None, temperature=2.0, directed_opt
     logits_weight = weights.get('lambda_logits', 0)
     context_weight = weights.get('lambda_context', 0)
     directed_weight = weights.get('lambda_directed', 0)
+    temporal_weight = weights.get('lambda_temporal', 0)
     extra_losses, extra_counts = {}, {}
     valid = getattr(batch, 'valid_node', torch.ones_like(batch.service_id, dtype=torch.bool))
-    if weights['lambda_repr'] or weights['lambda_rel'] or logits_weight or context_weight or directed_weight:
+    if weights['lambda_repr'] or weights['lambda_rel'] or logits_weight or context_weight or directed_weight or temporal_weight:
         if target is None:
             raise ValueError('Enabled distillation requires Teacher targets')
         check_alignment(batch, target)
@@ -152,6 +169,10 @@ def objective(output, batch, weights, target=None, temperature=2.0, directed_opt
                 relation = ((s - t).square() * pair_w).mean() if weighted else F.mse_loss(s, t)
         if directed_weight:
             extra_losses, extra_counts = directed_loss(output, target, batch, valid, **(directed_options or {}))
+        if temporal_weight:
+            snapshots = torch.cat((batch.teacher_prefix, teacher[:, None]), dim=1)
+            extra_losses['temporal'], extra_counts['temporal'] = temporal_loss(
+                output['temporal_states'], snapshots, valid, temporal_mode)
         if logits_weight:
             logits, nlogits = localization_logits_loss(
                 output['localization_logits'], target['localization_logits'], batch, valid, temperature
@@ -166,7 +187,8 @@ def objective(output, batch, weights, target=None, temperature=2.0, directed_opt
             ncontext = batch.num_graphs
     total = (supervised + weights['lambda_repr'] * representation + weights['lambda_rel'] * relation
              + logits_weight * logits + context_weight * context
-             + directed_weight * extra_losses.get('directed', zero))
+             + directed_weight * extra_losses.get('directed', zero)
+             + temporal_weight * extra_losses.get('temporal', zero))
     return total, dict(detection=det, localization=loc, representation=representation, relation=relation,
                        logits=logits, context=context, **extra_losses), dict(
         detection=batch.num_graphs, localization=nloc, representation=nr, relation=npairs,

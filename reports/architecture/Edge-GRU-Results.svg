@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+<rect width="1600" height="900" fill="#FFFFFF"/>
+<g id="Heading">
+<text x="50" y="74.48" font-family="Arial, sans-serif" font-size="45" font-weight="700" text-anchor="start" fill="#10263F">Edge GRU raised gated Top-1 by 2.65 percentage points on RE2-OB</text>
+<text x="51" y="125.60" font-family="Arial, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#415A72">The Teacher alerted and ranked the root cause first in 136 more of 5,130 RE2-OB windows. SN lost 4 hits and TT lost 2.</text>
+<line x1="50" y1="154" x2="1550" y2="154" stroke="#CDD9E4" stroke-width="2" stroke-linecap="round"/>
+</g>
+<g id="Matched-comparison">
+<text x="50" y="201.94" font-family="Arial, sans-serif" font-size="26" font-weight="700" text-anchor="start" fill="#112C48">Baseline Teacher → Teacher with Edge GRU</text>
+<text x="869" y="200.57" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="start" fill="#415A72">Same windows   /   20 epochs   /   Seed 42   /   Edge GRU size 16</text>
+</g>
+<g id="Matched-Teacher-comparison">
+<rect x="50" y="226" width="146" height="56" fill="#112C48"/>
+<text x="66" y="261.224" font-family="Arial, sans-serif" font-size="21" font-weight="700" text-anchor="start" fill="#FFFFFF">Dataset</text>
+<rect x="196" y="226" width="269" height="56" fill="#112C48"/>
+<text x="330.5" y="261.224" font-family="Arial, sans-serif" font-size="21" font-weight="700" text-anchor="middle" fill="#FFFFFF">Detection F1</text>
+<rect x="465" y="226" width="269" height="56" fill="#112C48"/>
+<text x="599.5" y="261.224" font-family="Arial, sans-serif" font-size="21" font-weight="700" text-anchor="middle" fill="#FFFFFF">Gated Top-1</text>
+<rect x="734" y="226" width="152" height="56" fill="#112C48"/>
+<text x="810.0" y="261.224" font-family="Arial, sans-serif" font-size="21" font-weight="700" text-anchor="middle" fill="#FFFFFF">Change (pp)</text>
+<rect x="886" y="226" width="251" height="56" fill="#112C48"/>
+<text x="1011.5" y="261.224" font-family="Arial, sans-serif" font-size="21" font-weight="700" text-anchor="middle" fill="#FFFFFF">Gated MRR</text>
+<rect x="1137" y="226" width="163" height="56" fill="#112C48"/>
+<text x="1218.5" y="261.224" font-family="Arial, sans-serif" font-size="21" font-weight="700" text-anchor="middle" fill="#FFFFFF">Repeat rate</text>
+<rect x="1300" y="226" width="250" height="56" fill="#112C48"/>
+<text x="1425.0" y="261.224" font-family="Arial, sans-serif" font-size="21" font-weight="700" text-anchor="middle" fill="#FFFFFF">Forward time (s)</text>
+<rect x="50" y="282" width="146" height="71" fill="#EBF8F6"/>
+<text x="66" y="325.756" font-family="Arial, sans-serif" font-size="24" font-weight="700" text-anchor="start" fill="#006E70">RE2-OB</text>
+<rect x="196" y="282" width="269" height="71" fill="#EBF8F6"/>
+<text x="330.5" y="325.756" font-family="Arial, sans-serif" font-size="24" font-weight="400" text-anchor="middle" fill="#10263F">95.612% → 96.217%</text>
+<rect x="465" y="282" width="269" height="71" fill="#EBF8F6"/>
+<text x="599.5" y="325.756" font-family="Arial, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#006E70">87.934% → 90.585%</text>
+<rect x="734" y="282" width="152" height="71" fill="#EBF8F6"/>
+<text x="810.0" y="325.756" font-family="Arial, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#006E70">+2.65</text>
+<rect x="886" y="282" width="251" height="71" fill="#EBF8F6"/>
+<text x="1011.5" y="325.756" font-family="Arial, sans-serif" font-size="24" font-weight="400" text-anchor="middle" fill="#10263F">0.91453 → 0.92779</text>
+<rect x="1137" y="282" width="163" height="71" fill="#EBF8F6"/>
+<text x="1218.5" y="325.756" font-family="Arial, sans-serif" font-size="24" font-weight="400" text-anchor="middle" fill="#10263F">98.52%</text>
+<rect x="1300" y="282" width="250" height="71" fill="#EBF8F6"/>
+<text x="1425.0" y="325.412" font-family="Arial, sans-serif" font-size="23" font-weight="400" text-anchor="middle" fill="#10263F">1.395 → 1.757</text>
+<line x1="50" x2="1550" y1="353" y2="353" stroke="#CDD9E4" stroke-width="1.4"/>
+<rect x="50" y="353" width="146" height="71" fill="#FFFFFF"/>
+<text x="66" y="396.756" font-family="Arial, sans-serif" font-size="24" font-weight="700" text-anchor="start" fill="#10263F">SN</text>
+<rect x="196" y="353" width="269" height="71" fill="#FFFFFF"/>
+<text x="330.5" y="396.756" font-family="Arial, sans-serif" font-size="24" font-weight="400" text-anchor="middle" fill="#10263F">99.958% → 99.958%</text>
+<rect x="465" y="353" width="269" height="71" fill="#FFFFFF"/>
+<text x="599.5" y="396.756" font-family="Arial, sans-serif" font-size="24" font-weight="400" text-anchor="middle" fill="#10263F">95.338% → 94.973%</text>
+<rect x="734" y="353" width="152" height="71" fill="#FFFFFF"/>
+<text x="810.0" y="396.756" font-family="Arial, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#A64416">−0.37</text>
+<rect x="886" y="353" width="251" height="71" fill="#FFFFFF"/>
+<text x="1011.5" y="396.756" font-family="Arial, sans-serif" font-size="24" font-weight="400" text-anchor="middle" fill="#10263F">0.97313 → 0.97139</text>
+<rect x="1137" y="353" width="163" height="71" fill="#FFFFFF"/>
+<text x="1218.5" y="396.756" font-family="Arial, sans-serif" font-size="24" font-weight="400" text-anchor="middle" fill="#10263F">95.27%</text>
+<rect x="1300" y="353" width="250" height="71" fill="#FFFFFF"/>
+<text x="1425.0" y="396.412" font-family="Arial, sans-serif" font-size="23" font-weight="400" text-anchor="middle" fill="#10263F">0.485 → 0.624</text>
+<line x1="50" x2="1550" y1="424" y2="424" stroke="#CDD9E4" stroke-width="1.4"/>
+<rect x="50" y="424" width="146" height="71" fill="#FFFFFF"/>
+<text x="66" y="467.756" font-family="Arial, sans-serif" font-size="24" font-weight="700" text-anchor="start" fill="#10263F">TT</text>
+<rect x="196" y="424" width="269" height="71" fill="#FFFFFF"/>
+<text x="330.5" y="467.756" font-family="Arial, sans-serif" font-size="24" font-weight="400" text-anchor="middle" fill="#10263F">100.000% → 100.000%</text>
+<rect x="465" y="424" width="269" height="71" fill="#FFFFFF"/>
+<text x="599.5" y="467.756" font-family="Arial, sans-serif" font-size="24" font-weight="400" text-anchor="middle" fill="#10263F">99.986% → 99.972%</text>
+<rect x="734" y="424" width="152" height="71" fill="#FFFFFF"/>
+<text x="810.0" y="467.756" font-family="Arial, sans-serif" font-size="24" font-weight="700" text-anchor="middle" fill="#A64416">−0.01</text>
+<rect x="886" y="424" width="251" height="71" fill="#FFFFFF"/>
+<text x="1011.5" y="467.756" font-family="Arial, sans-serif" font-size="24" font-weight="400" text-anchor="middle" fill="#10263F">0.99993 → 0.99985</text>
+<rect x="1137" y="424" width="163" height="71" fill="#FFFFFF"/>
+<text x="1218.5" y="467.756" font-family="Arial, sans-serif" font-size="24" font-weight="400" text-anchor="middle" fill="#10263F">0.65%</text>
+<rect x="1300" y="424" width="250" height="71" fill="#FFFFFF"/>
+<text x="1425.0" y="467.412" font-family="Arial, sans-serif" font-size="23" font-weight="400" text-anchor="middle" fill="#10263F">2.366 → 2.828</text>
+<line x1="50" x2="1550" y1="495" y2="495" stroke="#CDD9E4" stroke-width="1.4"/>
+</g>
+<g id="RE2-OB-analysis">
+<text x="50" y="557.98" font-family="Arial, sans-serif" font-size="29" font-weight="700" text-anchor="start" fill="#006E70">What changed on RE2-OB</text>
+<text x="50" y="611.26" font-family="Arial, sans-serif" font-size="24" font-weight="700" text-anchor="start" fill="#10263F">Raw Top-1</text>
+<text x="361" y="611.26" font-family="Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#10263F">90.76% → 93.22%</text>
+<text x="50" y="661.26" font-family="Arial, sans-serif" font-size="24" font-weight="700" text-anchor="start" fill="#10263F">Gated Top-3</text>
+<text x="361" y="661.26" font-family="Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#10263F">94.80% → 94.23%</text>
+<text x="50" y="711.26" font-family="Arial, sans-serif" font-size="24" font-weight="700" text-anchor="start" fill="#10263F">Model size</text>
+<text x="361" y="711.26" font-family="Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#10263F">+9,984 parameters</text>
+<text x="50" y="761.26" font-family="Arial, sans-serif" font-size="24" font-weight="700" text-anchor="start" fill="#10263F">Forward time</text>
+<text x="361" y="761.26" font-family="Arial, sans-serif" font-size="24" font-weight="400" text-anchor="start" fill="#10263F">+26.0% across the test set</text>
+<line x1="755" y1="531" x2="755" y2="770" stroke="#CDD9E4" stroke-width="2" stroke-linecap="round"/>
+</g>
+<g id="Historical-benchmark">
+<text x="801" y="557.98" font-family="Arial, sans-serif" font-size="29" font-weight="700" text-anchor="start" fill="#112C48">Earlier RE2-OB results</text>
+<text x="1191" y="555.57" font-family="Arial, sans-serif" font-size="22" font-weight="400" text-anchor="start" fill="#415A72">Separate experiment</text>
+</g>
+<g id="Earlier-reference-results">
+<rect x="801" y="578" width="220" height="45" fill="#FFFFFF"/>
+<text x="802" y="607.724" font-family="Arial, sans-serif" font-size="21" font-weight="700" text-anchor="start" fill="#415A72">Model</text>
+<rect x="1021" y="578" width="180" height="45" fill="#FFFFFF"/>
+<text x="1111.0" y="607.724" font-family="Arial, sans-serif" font-size="21" font-weight="700" text-anchor="middle" fill="#415A72">Detection F1</text>
+<rect x="1201" y="578" width="179" height="45" fill="#FFFFFF"/>
+<text x="1290.5" y="607.724" font-family="Arial, sans-serif" font-size="21" font-weight="700" text-anchor="middle" fill="#415A72">Gated Top-1</text>
+<rect x="1380" y="578" width="170" height="45" fill="#FFFFFF"/>
+<text x="1465.0" y="607.724" font-family="Arial, sans-serif" font-size="21" font-weight="700" text-anchor="middle" fill="#415A72">Gated MRR</text>
+<line x1="801" x2="1550" y1="623" y2="623" stroke="#CDD9E4" stroke-width="1.4"/>
+<rect x="801" y="623" width="220" height="49" fill="#FFFFFF"/>
+<text x="802" y="655.412" font-family="Arial, sans-serif" font-size="23" font-weight="700" text-anchor="start" fill="#10263F">Teacher</text>
+<rect x="1021" y="623" width="180" height="49" fill="#FFFFFF"/>
+<text x="1111.0" y="655.412" font-family="Arial, sans-serif" font-size="23" font-weight="400" text-anchor="middle" fill="#10263F">95.32%</text>
+<rect x="1201" y="623" width="179" height="49" fill="#FFFFFF"/>
+<text x="1290.5" y="655.412" font-family="Arial, sans-serif" font-size="23" font-weight="400" text-anchor="middle" fill="#10263F">86.12%</text>
+<rect x="1380" y="623" width="170" height="49" fill="#FFFFFF"/>
+<text x="1465.0" y="655.412" font-family="Arial, sans-serif" font-size="23" font-weight="400" text-anchor="middle" fill="#10263F">0.88663</text>
+<line x1="801" x2="1550" y1="672" y2="672" stroke="#CDD9E4" stroke-width="1.4"/>
+<rect x="801" y="672" width="220" height="49" fill="#FFFFFF"/>
+<text x="802" y="704.412" font-family="Arial, sans-serif" font-size="23" font-weight="700" text-anchor="start" fill="#10263F">Distilled Student</text>
+<rect x="1021" y="672" width="180" height="49" fill="#FFFFFF"/>
+<text x="1111.0" y="704.412" font-family="Arial, sans-serif" font-size="23" font-weight="400" text-anchor="middle" fill="#10263F">96.34%</text>
+<rect x="1201" y="672" width="179" height="49" fill="#FFFFFF"/>
+<text x="1290.5" y="704.412" font-family="Arial, sans-serif" font-size="23" font-weight="400" text-anchor="middle" fill="#10263F">85.44%</text>
+<rect x="1380" y="672" width="170" height="49" fill="#FFFFFF"/>
+<text x="1465.0" y="704.412" font-family="Arial, sans-serif" font-size="23" font-weight="400" text-anchor="middle" fill="#10263F">0.89679</text>
+<line x1="801" x2="1550" y1="721" y2="721" stroke="#CDD9E4" stroke-width="1.4"/>
+<rect x="801" y="721" width="220" height="49" fill="#FFFFFF"/>
+<text x="802" y="753.412" font-family="Arial, sans-serif" font-size="23" font-weight="700" text-anchor="start" fill="#10263F">MODIFy</text>
+<rect x="1021" y="721" width="180" height="49" fill="#FFFFFF"/>
+<text x="1111.0" y="753.412" font-family="Arial, sans-serif" font-size="23" font-weight="400" text-anchor="middle" fill="#10263F">97.05%</text>
+<rect x="1201" y="721" width="179" height="49" fill="#FFFFFF"/>
+<text x="1290.5" y="753.412" font-family="Arial, sans-serif" font-size="23" font-weight="400" text-anchor="middle" fill="#10263F">92.24%</text>
+<rect x="1380" y="721" width="170" height="49" fill="#FFFFFF"/>
+<text x="1465.0" y="753.412" font-family="Arial, sans-serif" font-size="23" font-weight="400" text-anchor="middle" fill="#10263F">0.93465</text>
+</g>
+<g id="Definitions">
+<line x1="50" y1="795" x2="1550" y2="795" stroke="#CDD9E4" stroke-width="2" stroke-linecap="round"/>
+<text x="50" y="835.88" font-family="Arial, sans-serif" font-size="20" font-weight="400" text-anchor="start" fill="#415A72">Repeat rate is the share of test windows with a directed edge in at least two time slices. Changes are in percentage points (pp).</text>
+<text x="50" y="872.88" font-family="Arial, sans-serif" font-size="20" font-weight="400" text-anchor="start" fill="#415A72">Forward time covers the full test set at batch size 16. RE2-OB uses a case split. SN and TT use random window splits with overlap.</text>
+</g>
+</svg>
