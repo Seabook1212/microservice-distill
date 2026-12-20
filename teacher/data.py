@@ -15,6 +15,7 @@ import numpy as np
 import torch
 from torch_geometric.data import Data
 from . import re2ob
+from .edge_gru import EDGE_SEQUENCE_FEATURES, edge_sequences
 from .log_features import LogFeatures, log_tokens
 from .normalization import KPI_NORMALIZATIONS, NodeNormalizer, ServiceKPIStats
 from .topology import TTTopology
@@ -394,6 +395,10 @@ def read_run(run, services, cfg, adapter, log_model=None):
     return metrics, logs, calls, audit
 
 
+def use_edge_sequences(cfg):
+    return cfg.get('edge_sequences') or cfg.get('model', {}).get('edge_gru_hidden', 0) > 0
+
+
 def make_graph(start, end, metrics, logs, calls, n, cfg, *, node_only=False, log_model=None):
     step = cfg['slice_seconds']; t = int(round((end-start)/step))
     kpi_width = len(metric_names(cfg))
@@ -463,6 +468,11 @@ def make_graph(start, end, metrics, logs, calls, n, cfg, *, node_only=False, log
     data.edge_index = edge_index
     data.edge_attr = edge_attr
     data.original_edge_index = original
+    if use_edge_sequences(cfg):
+        data.edge_sequence = edge_sequences(groups, start, step, t)
+        data.edge_sequence_count = len(groups)
+        # Local zero-based row IDs. Artificial reverse messages share the source call.
+        data.edge_sequence_id = torch.arange(len(groups)).repeat(2 if cfg.get('bidirectional', True) else 1)
     return data, evidence
 
 
@@ -582,6 +592,8 @@ def preprocess(cfg, out, limit=0, eadro_window_cache=None, split_policy=None):
         summary[s]=dict(windows=len(ms),positive=sum(m['y'] for m in ms),negative=sum(1-m['y'] for m in ms),events=len({e for m in ms for e in m['event_ids']}),localization=sum(m['target']>=0 for m in ms),root_causes=dict(Counter(services[m['target']] for m in ms if m['target']>=0)),statuses=dict(Counter(m['status'] for m in ms)),coverage=np.mean([m['coverage'] for m in ms],axis=0).tolist())
     meta = dict(config=cfg, services=services, features=features, edge_features=EDGE_FEATURES,
                 mean=mean.tolist(), std=std.tolist(), smoke_limit_per_group=limit)
+    if use_edge_sequences(cfg):
+        meta['edge_sequence_features'] = EDGE_SEQUENCE_FEATURES
     if log_model is not None:
         meta['log_model'] = log_model.metadata()
     if kpi_stats is not None:

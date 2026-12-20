@@ -48,4 +48,8 @@ class TTTopology:
         )
         graph.edge_index = torch.cat((graph.edge_index, missing), dim=1)
         graph.edge_attr = torch.cat((dynamic_attrs, static_attrs))
+        if hasattr(graph, 'edge_sequence_id'):
+            graph.edge_sequence_id = torch.cat((
+                graph.edge_sequence_id, graph.edge_sequence_id.new_full((missing.size(1),), -1)
+            ))
         return graph

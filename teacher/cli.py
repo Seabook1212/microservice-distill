@@ -10,6 +10,7 @@ import torch
 from torch_geometric.loader import DataLoader
 
 from .data import preprocess, WindowDataset, dump, protocol_config
+from .edge_gru import EDGE_SEQUENCE_FEATURES
 from .model import GRAPH_ENCODERS, TEMPORAL_ENCODERS, Teacher, loss_fn
 from .normalization import KPI_NORMALIZATIONS
 
@@ -121,6 +122,8 @@ def train(args,cfg,device):
     static_topology = cfg.get('static_topology', False)
     min_f1 = cfg.get('min_validation_f1')
     ds=WindowDataset(args.cache,'train',static_topology);val=WindowDataset(args.cache,'val',static_topology)
+    if cfg['model'].get('edge_gru_hidden', 0) and ds.meta.get('edge_sequence_features') != EDGE_SEQUENCE_FEATURES:
+        raise ValueError('Edge GRU requires a fresh Teacher cache. Preprocess with --edge-sequences.')
     out=Path(args.output);out.mkdir(parents=True,exist_ok=True)
     model_cfg=dict(node_dim=ds[0].x.shape[-1],edge_dim=ds[0].edge_attr.shape[-1],**cfg['model'])
     model=Teacher(**model_cfg).to(device);opt=torch.optim.AdamW(model.parameters(),lr=cfg.get('lr',.001))
@@ -227,7 +230,14 @@ def main():
     p.add_argument('--context-localization', action='store_true', help='Use graph context in per-service localization')
     p.add_argument('--temporal-encoder', choices=TEMPORAL_ENCODERS, help='Override the Teacher temporal encoder for training')
     p.add_argument('--graph-encoder', choices=GRAPH_ENCODERS, help='Override the Teacher graph encoder for training')
+    p.add_argument('--edge-sequences', action='store_true', help='Preprocess per-slice trace features for Edge GRU')
+    p.add_argument('--edge-gru-hidden', type=int, help='Training only: GATv2 edge GRU width (0 disables it)')
+    p.add_argument('--seed', type=int, help='Training seed only, independent of the cached split')
     args=p.parse_args()
+    if args.edge_sequences and args.command != 'preprocess':
+        p.error('--edge-sequences is a preprocessing option')
+    if (args.edge_gru_hidden is not None or args.seed is not None) and args.command != 'train':
+        p.error('--edge-gru-hidden and --seed are training options')
     if args.epochs is not None and args.epochs < 1:
         p.error('--epochs must be positive')
     if args.command == 'calibrate':
@@ -238,6 +248,8 @@ def main():
     cfg=json.loads(Path(args.config).read_text()) if args.config else None
     if args.data_root:cfg['data_root']=args.data_root
     if args.command == 'preprocess':
+        if args.edge_sequences:
+            cfg['edge_sequences'] = True
         if args.re2ob_smoke_groups is not None:
             if cfg['app'] != 'RE2OB' or args.re2ob_smoke_groups < 0:
                 p.error('--re2ob-smoke-groups is a nonnegative RE2-OB preprocessing option')
@@ -257,6 +269,12 @@ def main():
         p.error(str(exc))
     print(f'Using {device} (PyTorch {torch.__version__})', file=sys.stderr, flush=True)
     if args.command == 'train':
+        if args.seed is not None:
+            cfg['seed'] = args.seed
+        if args.edge_gru_hidden is not None:
+            if args.edge_gru_hidden < 0:
+                p.error('--edge-gru-hidden must be nonnegative')
+            cfg['model']['edge_gru_hidden'] = args.edge_gru_hidden
         if args.temporal_encoder:
             cfg['model']['temporal_encoder'] = args.temporal_encoder
         if args.graph_encoder:

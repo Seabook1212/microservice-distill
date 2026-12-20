@@ -159,6 +159,8 @@ See [Student usage and architecture](docs/STUDENT.md) for node export, training,
 
 The same training and evaluation commands support GRU, MambaSL and a temporal Transformer, plus GATv2, GDT-style attention, Dune and edge-aware DSNN. See [Teacher encoder comparisons](docs/teacher-encoders.md) for the six experiment commands, source references, model options and timing definitions.
 
+Run `DEVICE=cuda bash scripts/compare_edge_gru.sh sn` to compare the baseline GRU + GATv2 Teacher with an optional GRU for directed call edges. Use `tt` or `re2ob` for the other datasets. Both runs share one new window cache. See the [Edge GRU experiment](docs/teacher-encoders.md#edge-gru-experiment) for split settings, cache reuse, and coverage checks.
+
 ## Eadro baseline
 
 See the [independent Eadro reproduction](eadro/README.md) for preprocessing, training and evaluation commands. The baseline can match an existing Teacher window manifest while rebuilding Eadro's own modality inputs and fixed service graph.

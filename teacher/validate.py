@@ -6,6 +6,7 @@ import torch
 from torch_geometric.data import Batch
 from .data import (MATCHED_EADRO_SPLIT, RUN_TEMPORAL_SPLIT, WindowDataset,
                    check_cache_protocol, window_identity)
+from .edge_gru import EDGE_SEQUENCE_FEATURES, OBSERVED
 from .re2ob import STRATEGY as RE2OB_SPLIT
 
 
@@ -38,10 +39,16 @@ def validate(cache):
     if not window_random:
         assert not overlapping, 'Overlapping telemetry between splits'
     total=0
+    sequences = 'edge_sequence_features' in meta
+    coverage = {}
+    if sequences:
+        assert meta['edge_sequence_features'] == EDGE_SEQUENCE_FEATURES
     train_sum=torch.zeros(width);train_count=torch.zeros(width)
     global_start = 0
     for split in ('train','val','test'):
         ds=WindowDataset(root,split);pair=[]
+        if sequences:
+            coverage[split] = dict(windows=len(ds), with_calls=0, repeated_edge=0)
         global_start = ds.normalizer.kpi_width
         for i in range(len(ds)):
             d=ds[i];r=ds.rows[i]
@@ -60,6 +67,19 @@ def validate(cache):
                 e=d.original_edge_index.shape[1]
                 assert torch.equal(d.edge_index[:,:e],d.original_edge_index)
                 assert torch.equal(d.edge_index[:,e:],d.original_edge_index.flip(0))
+            if sequences:
+                e = d.original_edge_index.shape[1]
+                seq = d.edge_sequence
+                assert seq.shape == (e, d.x.size(1), len(EDGE_SEQUENCE_FEATURES))
+                assert torch.isfinite(seq).all() and d.edge_sequence_count == e
+                copies = 2 if meta['config']['bidirectional'] else 1
+                assert torch.equal(d.edge_sequence_id, torch.arange(e).repeat(copies))
+                observed = seq[..., OBSERVED]
+                assert torch.equal(observed, (seq[..., 0] > 0).float())
+                assert (observed.sum(1) > 0).all()
+                torch.testing.assert_close(seq[..., 0].expm1().sum(1).log1p(), d.edge_attr[:e, 0])
+                coverage[split]['with_calls'] += int(e > 0)
+                coverage[split]['repeated_edge'] += int((observed.sum(1) >= 2).any())
             pair.append(d);total+=1
             if len(pair)==2:
                 b=Batch.from_data_list(pair)
@@ -68,6 +88,7 @@ def validate(cache):
     # KPI stats use raw records once, whereas the check below weights each cached window.
     assert (train_sum[global_start:]/train_count[global_start:].clamp_min(1)).abs().max()<1e-4, 'Train normalization mismatch'
     print(json.dumps(dict(validated_windows=total, independent_events=len(event_splits),
+                          edge_sequence_coverage=coverage,
                           protocol=protocol, shared_events=shared_events,
                           split_strategy=strategy, overlapping_telemetry=overlapping,
                           kpi_normalization=ds.normalizer.mode,

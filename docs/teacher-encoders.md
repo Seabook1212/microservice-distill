@@ -26,6 +26,40 @@ The original validation F1 rule selects the threshold. Checkpoints use validatio
 
 `training_seconds` measures the epoch loop including validation, checkpoint writes and the history write. `test_seconds` measures evaluation from checkpoint load through prediction export. `forward_seconds` sums model calls across the entire evaluated split after batch transfer, with CUDA synchronization around each forward. It is a batch-throughput measurement and excludes data loading, the transfer, and ranking. It should be reported separately from online batch-size-one latency. For each comparison use the same device and batch size, with the program run serially.
 
+## Edge GRU experiment
+
+Run each application independently from the repository root. The script builds one cache from raw telemetry, validates it, then trains and evaluates both Teachers against the same windows. Leave `CACHE_DIR` unset on the first run. Use `DATA_ROOT` to override a configured dataset path.
+
+```bash
+DEVICE=cuda bash scripts/compare_edge_gru.sh sn
+DEVICE=cuda bash scripts/compare_edge_gru.sh re2ob
+DEVICE=cuda bash scripts/compare_edge_gru.sh tt
+```
+
+The default comparison uses 10-second windows, one-second slices and stride, log levels, service-specific KPI z-scores, context localization and TT-only static topology. TT and SN follow the existing Eadro random-window experiment. Neighboring windows and fault events can occur in multiple splits. RE2-OB splits by case repetition. The split seed stays fixed when changing the training seed.
+
+Both runs use the same initialization for all common weights, including the original columns of the GATv2 edge projections. The default training settings are `SEED=42`, `EPOCHS=20`, `BATCH_SIZE=16` and `MIN_VALIDATION_F1=0.995`. Each model selects its threshold on validation F1 and prefers gated MRR among checkpoints meeting the F1 floor. If no eligible epoch reaches that floor, selection falls back to validation F1. The saved threshold stays fixed on test.
+
+Each run creates `artifacts/<app>-edge-gru.<suffix>/` with `comparison.csv`, `cache-validation.json`, and separate `baseline/` and `edge-gru/` model and result folders. The CSV reports the full test split's cumulative forward time, including the edge encoder when enabled. Both runs load the same cache including its sequence tensors. The reported test times exclude preprocessing. Inspect `edge_sequence_coverage` per split. `with_calls` counts windows with any real call and `repeated_edge` counts windows with a directed pair observed in at least two distinct slices. A single observed slice permits a learned projection but provides no recurrent transition for that edge.
+
+For a new training seed or width, set `CACHE_DIR` to the first run's printed cache path. The script uses that cache's features, split and smoke limits. Older caches contain only window-level edge summaries and require rebuilding for this experiment. Existing baseline commands and checkpoints still work with their original caches.
+
+```bash
+# Example smoke run and repeat with another seed using the same small cache.
+DEVICE=cpu EPOCHS=1 LIMIT_PER_GROUP=32 bash scripts/compare_edge_gru.sh sn
+# Replace the example suffix with the directory from the first run.
+CACHE_DIR=artifacts/sn-edge-gru.XXXXXX/cache SEED=43 EDGE_GRU_HIDDEN=16 DEVICE=cpu EPOCHS=1 \
+  bash scripts/compare_edge_gru.sh sn
+```
+
+For a small RE2-OB run, set both `RE2OB_SMOKE_GROUPS=2` and `LIMIT_PER_GROUP=8`. Short TT prefixes can lack observed calls entirely. Check coverage before interpreting results.
+
+**Standalone use.** Add `--edge-sequences` to `teacher.cli preprocess`. Pass `--edge-gru-hidden 16` to `teacher.cli train` for the variant or `--edge-gru-hidden 0` for the baseline. In JSON, `model.edge_gru_hidden` defaults to zero. A positive width also enables sequence preprocessing when that config is supplied to both commands. Evaluation and calibration read the width from the checkpoint. Only GATv2 supports this option.
+
+**Feature semantics.** Each observed caller → callee pair has one `[T,9]` sequence in `original_edge_index` order. Bins follow node slice boundaries `(start, end]` and the same call availability timestamps. Features in order are log1p count, log1p mean and p95 latency in ms, error and timeout rates, observed-call, error and timeout masks, and log1p seconds between observed slice ends (zero at the first observation). Each rate uses only calls with a known status for that field. Missing slices stay masked. A stable compaction preserves chronological order and reads the shared unidirectional GRU at the last observed step, skipping gaps. Each directed pair starts with a fresh state in each window.
+
+The encoder projects each slice with Linear + ReLU and appends the final GRU state to the existing message features. With width 16 the GATv2 input has 25 edge channels, or 26 with TT static topology. Reverse messages reuse the real call state and retain the direction flag. Actual reciprocal calls have separate states. Static links receive zeros in all new channels. GATv2 uses these features for attention only. A single incoming message always receives unit softmax weight before dropout. The node GRU, task heads, losses, Teacher outputs and Student inference remain unchanged.
+
 ## Encoder details
 
 Each cache item provides `[N, T, 2F]` node input, including normalized features and their observation masks. The legacy 17 base features can be extended with Drain/Hawkes log intensities. The batch concatenates nodes in window order and supplies `batch`, `ptr`, service IDs and the original trace edge index. `h_local` and `h_teacher` have shape `[sum(N), hidden]`. Outputs retain the flat node order and the existing localization and detection interfaces. The loader preserves isolated services. A missing observation is a valid slice with a missing-feature mask. Current caches have fixed sequence lengths. The alternate temporal encoders also accept an explicit `time_valid[N,T]` mask for padded batches.

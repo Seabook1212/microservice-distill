@@ -1,8 +1,9 @@
 import torch
 from torch import nn
 from torch.nn import functional as F
-from torch_geometric.nn import GATv2Conv, global_mean_pool, global_max_pool
+from torch_geometric.nn import GATv2Conv, Linear, global_mean_pool, global_max_pool
 
+from .edge_gru import EdgeGRU
 from .graph_encoders import DSNN, Dune, GDT
 from .temporal import MambaSL, TemporalTransformer
 
@@ -13,10 +14,14 @@ GRAPH_ENCODERS = ('gatv2', 'gdt', 'dune', 'dsnn')
 class Teacher(nn.Module):
     def __init__(self, node_dim, edge_dim, hidden=64, layers=2, heads=4, dropout=.1,
                  context_localization=False, temporal_encoder='gru', graph_encoder='gatv2',
-                 temporal_options=None, graph_options=None):
+                 temporal_options=None, graph_options=None, edge_gru_hidden=0):
         super().__init__()
         if temporal_encoder not in TEMPORAL_ENCODERS or graph_encoder not in GRAPH_ENCODERS:
             raise ValueError(f'Unknown Teacher encoders: {temporal_encoder}, {graph_encoder}')
+        if type(edge_gru_hidden) is not int or edge_gru_hidden < 0:
+            raise ValueError('edge_gru_hidden must be a nonnegative integer')
+        if edge_gru_hidden and graph_encoder != 'gatv2':
+            raise ValueError('Edge GRU requires graph_encoder=gatv2')
         self.temporal_encoder = temporal_encoder
         self.graph_encoder = graph_encoder
         temporal_options = temporal_options or {}
@@ -46,6 +51,18 @@ class Teacher(nn.Module):
         self.context_localization = context_localization
         localization_dim = 3 * hidden if context_localization else hidden
         self.localization=nn.Sequential(nn.Linear(localization_dim,hidden//2),nn.ReLU(),nn.Linear(hidden//2,1))
+        self.edge_gru = None
+        if edge_gru_hidden:
+            # Initialize the entire baseline first. Preserve its weights and the
+            # CPU RNG stream used for dropout when comparing at the same seed.
+            with torch.random.fork_rng(devices=[]), torch.no_grad():
+                self.edge_gru = EdgeGRU(edge_gru_hidden)
+                for gat in self.gats:
+                    expanded = Linear(edge_dim + edge_gru_hidden, heads * hidden,
+                                      bias=False, weight_initializer='glorot')
+                    expanded.weight[:, :edge_dim].copy_(gat.lin_edge.weight)
+                    gat.lin_edge = expanded
+                    gat.edge_dim = edge_dim + edge_gru_hidden
 
     def step(self, time_slice, hidden=None):
         """[N,F], [1,N,D] -> [N,D], [1,N,D]. Caller owns reset/history."""
@@ -68,8 +85,11 @@ class Teacher(nn.Module):
             local = self.temporal(sequence, valid)
         h = local
         if self.graph_encoder == 'gatv2':
+            edge_attr = batch.edge_attr
+            if self.edge_gru is not None:
+                edge_attr = torch.cat((edge_attr, self.edge_gru(batch)), dim=-1)
             for gat,norm in zip(self.gats,self.norms):
-                h=norm(h+F.dropout(F.elu(gat(h,batch.edge_index,batch.edge_attr)),p=self.dropout,training=self.training))
+                h=norm(h+F.dropout(F.elu(gat(h,batch.edge_index,edge_attr)),p=self.dropout,training=self.training))
         else:
             h = self.graph(h, batch)
         pooled=torch.cat([global_mean_pool(h,batch.batch),global_max_pool(h,batch.batch)],-1)
