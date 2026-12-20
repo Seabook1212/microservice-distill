@@ -4,6 +4,7 @@ import torch
 from torch.nn import functional as F
 from torch_geometric.utils import to_dense_adj, to_dense_batch
 from teacher.model import loss_fn
+from .influence import DEFAULT_STRENGTH, influence_weights
 from .model import pool_context
 
 
@@ -26,10 +27,13 @@ def observed_edges(edges, membership, valid):
     return edges[:, keep]
 
 
+def unordered_pairs(edges):
+    return edges.sort(dim=0).values.t().unique(dim=0).t()
+
+
 def relation_pairs(edges, membership, valid):
     """Canonical unordered observed pairs for the original cosine loss."""
-    directed = observed_edges(edges, membership, valid)
-    return directed.sort(dim=0).values.t().unique(dim=0).t()
+    return unordered_pairs(observed_edges(edges, membership, valid))
 
 
 def hop_masks(batch, valid, max_hops):
@@ -107,7 +111,8 @@ def localization_logits_loss(student, teacher, batch, valid, temperature):
     return torch.stack(losses).mean() * temperature ** 2, len(losses)
 
 
-def objective(output, batch, weights, target=None, temperature=2.0, directed_options=None):
+def objective(output, batch, weights, target=None, temperature=2.0, directed_options=None,
+              influence='off', influence_strength=DEFAULT_STRENGTH, influence_stats=None):
     supervised, det, loc, nloc = loss_fn(output, batch, weights['lambda_loc'])
     zero = output['h_student'].sum() * 0
     representation, relation, logits, context = zero, zero, zero, zero
@@ -123,20 +128,28 @@ def objective(output, batch, weights, target=None, temperature=2.0, directed_opt
         check_alignment(batch, target)
         teacher = target['h_teacher'].detach()
         student = output['h_student']
+        weighted = influence != 'off' and influence_strength > 0
+        if weighted or weights['lambda_rel']:
+            edges = observed_edges(batch.original_edge_index, batch.batch, valid)
+            pairs = unordered_pairs(edges)
+        if weighted:
+            node_w, pair_w = influence_weights(batch, target, valid, edges, pairs, influence, influence_strength)
+            if influence_stats is not None:
+                for name, values in [('representation', node_w), ('relation', pair_w)]:
+                    influence_stats[name] = influence_stats.get(name, 0.) + (values - 1.).abs().sum()
         if weights['lambda_repr']:
             if student.shape != teacher.shape:
                 raise ValueError('Representation distillation requires matching dimensions')
             nr = int(valid.sum())
             if nr:
-                representation = F.mse_loss(F.normalize(student[valid], dim=-1),
-                                             F.normalize(teacher[valid], dim=-1))
+                s, t = F.normalize(student[valid], dim=-1), F.normalize(teacher[valid], dim=-1)
+                representation = ((s - t).square().mean(-1) * node_w).mean() if weighted else F.mse_loss(s, t)
         if weights['lambda_rel']:
-            pairs = relation_pairs(batch.original_edge_index, batch.batch, valid)
             npairs = pairs.shape[1]
             if npairs:
                 a, b = pairs
-                relation = F.mse_loss(F.cosine_similarity(student[a], student[b]),
-                                      F.cosine_similarity(teacher[a], teacher[b]))
+                s, t = F.cosine_similarity(student[a], student[b]), F.cosine_similarity(teacher[a], teacher[b])
+                relation = ((s - t).square() * pair_w).mean() if weighted else F.mse_loss(s, t)
         if directed_weight:
             extra_losses, extra_counts = directed_loss(output, target, batch, valid, **(directed_options or {}))
         if logits_weight:

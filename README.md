@@ -149,7 +149,7 @@ Set `CONTEXT_LOCALIZATION=1` to give the shared per-service localization head bo
 
 ## Student and knowledge distillation
 
-The default distilled Student uses [LCR](configs/student_lcr.json). Run `bash scripts/train_student.sh` with `CACHE_DIR` and `TEACHER_CHECKPOINT` set. Explicit `context` (LC) and `supervised` modes remain available.
+The default distilled Student uses [LCR](configs/student_lcr.json). Run `bash scripts/train_student.sh` with `CACHE_DIR` and `TEACHER_CHECKPOINT` set. Explicit `context` (LC) and `supervised` modes remain available. See [fault-influence-aware weighting](docs/INFLUENCE.md) for the optional `INFLUENCE=fault` switch and matched comparisons.
 
 The graph-free Student supports supervised training and five independently weighted losses for node representations, unordered relations, localization logits, window context and directed one- and two-hop relations. It reuses the Teacher's node features, normalization, labels, and cached splits. Its inference API needs only node sequences, window membership, service IDs for ranking, and optional masks; no Teacher or call graph is required.
 

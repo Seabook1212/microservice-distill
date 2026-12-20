@@ -19,6 +19,8 @@ if [[ -z "${NODE_CACHE_DIR:-}" ]]; then
   time "$python_bin" -m student.cli export-nodes --cache "$CACHE_DIR" --output "$nodes"
 fi
 args=()
+if [[ -n "${INFLUENCE:-}" ]]; then args+=(--influence "$INFLUENCE"); fi
+if [[ -n "${INFLUENCE_STRENGTH:-}" ]]; then args+=(--influence-strength "$INFLUENCE_STRENGTH"); fi
 if [[ -n "${CACHE_DIR:-}" ]]; then args+=(--cache "$CACHE_DIR"); fi
 if [[ "$mode" != supervised && -n "${TEACHER_CHECKPOINT:-}" ]]; then args+=(--teacher-checkpoint "$TEACHER_CHECKPOINT"); fi
 if [[ -n "${EPOCHS:-}" ]]; then args+=(--epochs "$EPOCHS"); fi

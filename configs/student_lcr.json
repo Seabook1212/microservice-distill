@@ -17,5 +17,7 @@
     "context_localization": true
   },
   "lambda_directed": 0,
+  "influence": "off",
+  "influence_strength": 2.0,
   "min_validation_f1": 0.995
 }

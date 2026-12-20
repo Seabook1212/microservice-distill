@@ -12,6 +12,7 @@ from teacher.data import WindowDataset, dump
 from teacher.normalization import NodeNormalizer
 from .data import NodeDataset, export_nodes, manifest_hash
 from .model import Student, BatchAdapter
+from . import influence
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / 'configs/student_lcr.json'
 
@@ -58,6 +59,12 @@ def train(args):
                          'lambda_directed')}
     if any(not np.isfinite(v) or v < 0 for v in weights.values()):
         raise ValueError('Loss weights must be finite and nonnegative')
+    mode = getattr(args, 'influence', None) or cfg.get('influence', 'off')
+    strength = getattr(args, 'influence_strength', None)
+    if strength is None:
+        strength = float(cfg.get('influence_strength', influence.DEFAULT_STRENGTH))
+    influence.validate(mode, strength, weights)
+    cfg.update(influence=mode, influence_strength=strength)
     temperature = float(cfg.get('logits_temperature', 2.0))
     if weights['lambda_logits'] and (not np.isfinite(temperature) or temperature <= 0):
         raise ValueError('Logits temperature must be finite and positive')
@@ -112,7 +119,7 @@ def train(args):
     out = Path(args.output); out.mkdir(parents=True, exist_ok=True)
     history = []; best = (-1., -1., -1.); updates = 0
     for epoch in range(epochs):
-        model.train(); sums, counts = {}, {}
+        model.train(); sums, counts, influence_stats = {}, {}, {}
         for batch in loader:
             batch = batch.to(device)
             valid = getattr(batch, 'valid_node', torch.ones_like(batch.service_id, dtype=torch.bool))
@@ -123,7 +130,8 @@ def train(args):
                     target = teacher(batch)
             opt.zero_grad()
             output = model(batch.x, batch.batch, valid)
-            loss, terms, n = objective(output, batch, weights, target, temperature, cfg.get('directed'))
+            loss, terms, n = objective(output, batch, weights, target, temperature, cfg.get('directed'),
+                                       mode, strength, influence_stats)
             if not torch.isfinite(loss):
                 raise ValueError('Nonfinite Student loss')
             loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(), 5); opt.step(); updates += 1
@@ -134,6 +142,12 @@ def train(args):
         threshold = threshold_from(rows); report = metrics(rows, threshold)
         entry = dict(epoch=epoch, losses={k: sums[k] / max(counts[k], 1) for k in sums},
                      counts=counts, validation=report, optimizer_updates=updates)
+        if mode != 'off':
+            entry['mean_abs_weight_change'] = {
+                name: float(influence_stats.get(name, 0.)) / counts[name] if counts[name] else None
+                for name, weight in [('representation', 'lambda_repr'), ('relation', 'lambda_rel')]
+                if weights[weight]
+            }
         history.append(entry); print(json.dumps(entry), flush=True)
         if epoch == 0 and weights['lambda_rel'] and counts['relation'] == 0:
             print('Relation distillation is enabled but the training cache has no eligible observed call pairs.', flush=True)
@@ -155,6 +169,7 @@ def train(args):
         raise AssertionError('Frozen Teacher changed during Student training')
     dump(out / 'history.json', history)
     dump(out / 'training_audit.json', dict(teacher_used=kd, teacher_unchanged=unchanged,
+                                         influence=mode, influence_strength=strength,
                                          teacher_digest=before, optimizer_updates=updates, device=str(device)))
 
 
@@ -179,6 +194,8 @@ def evaluate(args):
                   source_manifest_sha256=ds.export_meta['source_manifest_sha256'],
                   min_validation_f1=state['config'].get('min_validation_f1'),
                   context_localization=state['model_config'].get('context_localization', False),
+                  influence=state['config'].get('influence', 'off'),
+                  influence_strength=state['config'].get('influence_strength', 0.),
                   lambda_repr=state['config'].get('lambda_repr', 0),
                   lambda_rel=state['config'].get('lambda_rel', 0),
                   lambda_logits=state['config'].get('lambda_logits', 0),
@@ -229,6 +246,8 @@ def main():
     p.add_argument('--cache'); p.add_argument('--nodes')
     p.add_argument('--output', required=True); p.add_argument('--checkpoint'); p.add_argument('--teacher-checkpoint')
     p.add_argument('--epochs', type=int); p.add_argument('--batch-size', type=int)
+    p.add_argument('--influence', choices=influence.MODES, help='Training-only weighting of P and R')
+    p.add_argument('--influence-strength', type=float, help='Nonnegative strength, zero restores uniform weights')
     p.add_argument('--min-validation-f1', type=float, help='Prefer gated MRR among epochs meeting this validation F1 floor')
     p.add_argument('--context-localization', action='store_true', help='Use each window’s pooled context for per-service ranking')
     p.add_argument('--device', default='auto', choices=['auto','cpu','cuda'])
@@ -236,6 +255,8 @@ def main():
     p.add_argument('--input'); p.add_argument('--top-k', type=int, default=5)
     p.add_argument('--unnormalized', action='store_true', help='Input uses the checkpoint cache representation before z-score normalization')
     args = p.parse_args()
+    if args.command != 'train' and (args.influence is not None or args.influence_strength is not None):
+        p.error('Influence options only apply to train')
     required = {
         'export-nodes': ('cache',),
         'train': ('config', 'nodes'),

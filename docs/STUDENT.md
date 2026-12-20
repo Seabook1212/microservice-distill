@@ -21,6 +21,8 @@ The existing `configs/tt.json` and `configs/sn.json` retain their remote server 
 
 ## Training modes
 
+[Fault-influence-aware weighting](INFLUENCE.md) is optional and off by default. Set `INFLUENCE=fault` to reweight R in LCR, or P and R when both are enabled. Use `--plan influence` or `--plan influence_repr` in the ablation runner.
+
 The default is **LCR** (localization logits, window context and unordered observed call relations). It uses unit weights, a logits temperature of 2 and a validation F1 floor of 0.995. This is a working default selected on TrainTicket. Check each application independently with the matched ablations below. If no calls are observed, R contributes zero. Check `counts.relation` in `model/history.json`.
 
 `bash scripts/train_student.sh` now defaults to `lcr`. Use `bash scripts/train_student.sh supervised` for the previous no-argument behavior. To reproduce LC with the same checkpoint selection rule, run `MIN_VALIDATION_F1=0.995 bash scripts/train_student.sh context`. The Python training CLI defaults to `configs/student_lcr.json` when `--config` is omitted. Paired comparisons write the distilled run to `lcr/` alongside `supervised/`. Existing `context/` checkpoints remain usable.
@@ -131,7 +133,7 @@ For full experiments, use a separate cache and Teacher for each app, omit `--epo
 
 Each Student seed uses the same frozen Teacher. The default is 20 epochs, batch size 16 and `--min-validation-f1 0.995`. Each epoch uses the validation F1-optimal threshold. Epoch selection prioritizes gated MRR among checkpoints meeting the F1 floor and otherwise prioritizes F1. `validation.csv` records per-seed selected epochs (one-based), metrics and relation coverage. `summary.csv` applies the same selection rule to mean validation metrics and includes sample standard deviations. Exact ties retain plan order. Inspect coverage before interpreting any improvements. The runner requires mapped validation roots.
 
-By default the runner never evaluates test predictions. `--test-finalists` freezes selection first, then writes `test.csv` for the validation winner and included core controls. Individual checkpoints, configs, histories and audits are under `seed-<seed>/<mode>/`. Historical random-window splits can share events and telemetry across splits. Use event-isolated data for claims about unseen incidents.
+By default the runner never evaluates test predictions. `--test-finalists` freezes selection first, then writes `test.csv` for the validation winner, included core controls and requested influence comparisons. Individual checkpoints, configs, histories and audits are under `seed-<seed>/<mode>/`. Historical random-window splits can share events and telemetry across splits. Use event-isolated data for claims about unseen incidents.
 
 ## Evaluation and node-only inference
 

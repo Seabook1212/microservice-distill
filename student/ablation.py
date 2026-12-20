@@ -3,6 +3,7 @@ import argparse
 import csv
 import itertools
 import json
+import math
 from pathlib import Path
 from statistics import mean, stdev
 
@@ -12,18 +13,25 @@ from teacher.cli import checkpoint_score
 from teacher.data import dump
 from .cli import train, evaluate
 from .data import export_nodes
+from .influence import DEFAULT_STRENGTH
 
 WEIGHTS = dict(L='lambda_logits', C='lambda_context', P='lambda_repr',
                R='lambda_rel', D='lambda_directed')
 CORE = ('S', 'LC', 'LCR', 'D', 'LCD')
 SCREEN = CORE + ('L', 'C', 'P', 'R', 'LCP', 'LCD1', 'LCDsym', 'LCPD', 'LCRD', 'LCPRD')
 FULL = tuple(''.join(keys) or 'S' for n in range(6) for keys in itertools.combinations(WEIGHTS, n))
-PLANS = dict(core=CORE, screen=SCREEN, full=FULL)
+INFLUENCE = ('LCR', 'LCR-topology', 'LCR-fault')
+INFLUENCE_P = ('LCPR', 'LCPR-topology', 'LCPR-fault')
+PLANS = dict(core=CORE, screen=SCREEN, full=FULL, influence=INFLUENCE,
+             influence_repr=INFLUENCE + INFLUENCE_P)
 METRICS = ('f1', 'gated_top1', 'gated_top3', 'gated_top5', 'gated_mrr')
 
 
 def configuration(mode, seed):
     cfg = json.loads((Path(__file__).resolve().parents[1] / 'configs/student_context_directed.json').read_text())
+    mode, _, weighting = mode.partition('-')
+    cfg['influence'] = weighting or 'off'
+    cfg['influence_strength'] = DEFAULT_STRENGTH
     cfg['seed'] = seed
     for key, name in WEIGHTS.items():
         cfg[name] = float(key in mode)
@@ -66,13 +74,16 @@ def main():
     parser.add_argument('--epochs', type=int, default=20)
     parser.add_argument('--min-validation-f1', type=float, default=.995)
     parser.add_argument('--seeds', nargs='+', type=int, default=[42])
+    parser.add_argument('--influence-strength', type=float, default=DEFAULT_STRENGTH)
     plan = parser.add_mutually_exclusive_group()
     plan.add_argument('--plan', choices=PLANS, default='core')
-    plan.add_argument('--modes', nargs='+', choices=FULL + ('LCD1', 'LCDsym'))
+    plan.add_argument('--modes', nargs='+', choices=FULL + ('LCD1', 'LCDsym') + INFLUENCE[1:] + INFLUENCE_P[1:])
     parser.add_argument('--test-finalists', action='store_true',
-                        help='After selection, evaluate the winner and included core controls on test')
+                        help='Evaluate the winner, included core controls and requested influence comparisons')
     args = parser.parse_args()
     modes = args.modes or PLANS[args.plan]
+    if not math.isfinite(args.influence_strength) or args.influence_strength < 0:
+        parser.error('Expected a finite nonnegative influence strength')
     if len(set(args.seeds)) != len(args.seeds) or len(set(modes)) != len(modes):
         parser.error('Use distinct seeds and modes')
     if not 0 <= args.min_validation_f1 <= 1 or args.epochs < 1 or args.batch_size < 1:
@@ -89,6 +100,7 @@ def main():
             run.mkdir(parents=True)
             cfg = configuration(mode, seed)
             cfg.update(epochs=args.epochs, batch_size=args.batch_size, min_validation_f1=args.min_validation_f1)
+            cfg['influence_strength'] = args.influence_strength
             dump(run / 'config.json', cfg)
             print(f'Training {mode}, seed {seed}', flush=True)
             train(argparse.Namespace(cache=args.cache, nodes=args.nodes, device=args.device,
@@ -96,8 +108,12 @@ def main():
                                      batch_size=args.batch_size, min_validation_f1=args.min_validation_f1,
                                      output=run / 'model', config=run / 'config.json', context_localization=True))
             state = torch.load(run / 'model/best.pt', map_location='cpu', weights_only=False)
-            counts = json.loads((run / 'model/history.json').read_text())[state['epoch']]['counts']
+            entry = json.loads((run / 'model/history.json').read_text())[state['epoch']]
+            counts = entry['counts']
+            changes = entry.get('mean_abs_weight_change', {})
             rows.append(dict(mode=mode, seed=seed, epoch=state['epoch'] + 1,
+                             influence=cfg['influence'], influence_strength=args.influence_strength,
+                             repr_weight_change=changes.get('representation'), rel_weight_change=changes.get('relation'),
                              manifest=state['manifest_sha256'], relation_pairs=counts['relation'],
                              callers_1hop=counts.get('directed_1hop'), callers_2hop=counts.get('directed_2hop'),
                              **state['validation']))
@@ -108,9 +124,12 @@ def main():
     print(f'Validation selection: {winner}. See {root / "summary.csv"}', flush=True)
     if args.test_finalists:
         test = []
+        finalists = {winner, *CORE, *INFLUENCE}
+        if any(m in INFLUENCE_P[1:] for m in modes):
+            finalists.update(INFLUENCE_P)
         for row in rows:
             mode, seed = row['mode'], row['seed']
-            if mode not in CORE and mode != winner:
+            if mode not in finalists:
                 continue
             run = root / f'seed-{seed}' / mode
             evaluate(argparse.Namespace(nodes=args.nodes, device=args.device, batch_size=args.batch_size,

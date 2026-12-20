@@ -38,7 +38,11 @@ settings=(--device "$device" --epochs "${EPOCHS:-20}" --batch-size "${BATCH_SIZE
 for mode in supervised lcr; do
   run="$out/$mode"
   teacher_args=()
-  if [[ "$mode" != supervised ]]; then teacher_args+=(--teacher-checkpoint "$TEACHER_CHECKPOINT"); fi
+  if [[ "$mode" != supervised ]]; then
+    teacher_args+=(--teacher-checkpoint "$TEACHER_CHECKPOINT")
+    if [[ -n "${INFLUENCE:-}" ]]; then teacher_args+=(--influence "$INFLUENCE"); fi
+    if [[ -n "${INFLUENCE_STRENGTH:-}" ]]; then teacher_args+=(--influence-strength "$INFLUENCE_STRENGTH"); fi
+  fi
   mkdir -p "$run"
   printf '\nTraining and testing Student %s\n' "$mode"
   { TIMEFORMAT='%3R'; time "$python_bin" -m student.cli train \
@@ -57,7 +61,7 @@ import sys
 from pathlib import Path
 
 root = Path(sys.argv[1])
-fields = ('windows', 'positive', 'f1', 'precision', 'recall', 'pr_auc_ap', 'event_recall',
+fields = ('influence', 'influence_strength', 'windows', 'positive', 'f1', 'precision', 'recall', 'pr_auc_ap', 'event_recall',
           'top1', 'gated_top1', 'gated_top3', 'gated_top5', 'gated_mrr', 'forward_seconds',
           'kpi_normalization', 'source_windows', 'source_manifest_sha256', 'min_validation_f1')
 rows = []

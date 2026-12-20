@@ -281,3 +281,101 @@ def test_lcr_default_matches_ablation_and_keeps_lc():
     assert set(CORE) == {'S', 'LC', 'LCR', 'D', 'LCD'}
     assert len(set(SCREEN)) == len(SCREEN) == 15
     assert len(set(FULL)) == 32
+
+
+def test_influence_is_window_local_masked_and_frozen():
+    from student.distill import observed_edges, unordered_pairs
+    from student.influence import influence_weights
+
+    a = sample(5, [[0, 0, 1, 2, 3], [1, 1, 0, 3, 4]])
+    a.valid_node[4] = False
+    a.x.zero_()
+    a.edge_attr[:, 8] = 1
+    # Reverse message and static prior must not inject error evidence.
+    a.edge_index = torch.cat((a.edge_index, torch.tensor([[1, 2], [0, 3]])), 1)
+    a.edge_attr = torch.nn.functional.pad(a.edge_attr, (0, 1, 0, 2))
+    a.edge_attr[-2:, 4:7] = 1
+    a.edge_attr[-2:, 8:] = torch.tensor([[-1., 0.], [1., 1.]])
+    b = sample(2, [[0], [1]])
+    b.edge_attr = torch.nn.functional.pad(b.edge_attr, (0, 1))
+    b.edge_attr[:, 8] = 1
+    batch = Batch.from_data_list([a, b])
+    # Cross-window edges and an invalid intermediate service cannot affect propagation.
+    batch.original_edge_index = torch.cat((batch.original_edge_index, torch.tensor([[0], [5]])), 1)
+    target = dict(h_local=torch.ones(7, 4, requires_grad=True),
+                  detection_logits=torch.tensor([10., -10.], requires_grad=True))
+
+    def weights(mode='fault'):
+        edges = observed_edges(batch.original_edge_index, batch.batch, batch.valid_node)
+        return influence_weights(batch, target, batch.valid_node, edges, unordered_pairs(edges), mode, 2.)
+
+    batch.edge_attr[0, 4] = 1.  # mask still zero
+    batch.x[0, 0, 0] = 6.        # missing observation
+    batch.x[4] = 500.
+    node, pair = weights()
+    assert not node.requires_grad and not pair.requires_grad
+    torch.testing.assert_close(pair, torch.ones(3))
+    torch.testing.assert_close(node[:4], torch.ones(4))
+    batch.edge_attr[0, 6] = 1.
+    node, pair = weights()
+    assert pair[0] > 1 > pair[1] and pair[2] == 1
+    assert node[0] > node[2]
+    torch.testing.assert_close(node[:4].mean(), torch.tensor(1.))
+    torch.testing.assert_close(pair[:2].mean(), torch.tensor(1.))
+    torch.testing.assert_close(weights('topology')[1], torch.ones(3))
+    batch.edge_attr[0, 6] = 0.
+    batch.x[0, 0, 17] = 1.
+    assert weights()[1][0] > 1
+    batch.x[0, 0, 17] = 0.
+    batch.edge_attr[3, 3] = 3.
+    assert weights()[1][1] > 1
+    target['detection_logits'] = torch.full((2,), -100.)
+    torch.testing.assert_close(weights()[1], torch.ones(3))
+
+
+def test_influence_changes_only_active_p_and_r():
+    from student.influence import validate
+    torch.manual_seed(7)
+    batch = Batch.from_data_list([sample(4, [[0, 0, 2], [1, 2, 3]]), sample(2, positive=False)])
+    batch.edge_attr[:, 8] = 1.
+    batch.edge_attr[0, 4] = batch.edge_attr[0, 6] = 1.
+    teacher = Teacher(34, 9, hidden=8, heads=2).eval()
+    target = teacher(batch)
+    model = Student(34, 8, 8, context_localization=True)
+    output = model(batch.x, batch.batch)
+    cfg = dict(lambda_loc=1, lambda_repr=1, lambda_rel=1, lambda_logits=1, lambda_context=1)
+    baseline, terms, counts = objective(output, batch, cfg, target)
+    disabled, _, _ = objective(output, batch, cfg, target, influence='fault', influence_strength=0)
+    assert torch.equal(baseline, disabled)
+    total, weighted, n = objective(output, batch, cfg, target, influence='fault')
+    assert n == counts
+    for key in ('logits', 'context', 'detection', 'localization'):
+        assert torch.equal(weighted[key], terms[key])
+    for key in ('representation', 'relation'):
+        assert not torch.equal(weighted[key], terms[key])
+    total.backward()
+    assert all(p.grad is None for p in teacher.parameters())
+    assert torch.isfinite(model.gru.weight_ih_l0.grad).all()
+    with pytest.raises(ValueError):
+        validate('fault', -1, cfg)
+    with pytest.raises(ValueError):
+        validate('fault', 1, dict(lambda_repr=0, lambda_rel=0))
+
+
+def test_influence_without_calls_and_ablation_controls():
+    from student.ablation import configuration, PLANS
+    from student.influence import structural_scores
+    adjacency = torch.zeros(1, 4, 4, dtype=torch.bool)
+    adjacency[0, 0, 1:] = adjacency[0, 1:, 0] = True
+    local = torch.tensor([[[1., 0.], [0., 1.], [0., 1.], [0., 1.]]])
+    score = structural_scores(local, adjacency)
+    assert torch.isfinite(score).all() and score[0, 0] != score[0, 1]
+    batch = Batch.from_data_list([sample(2, positive=False)])
+    target = Teacher(34, 9, hidden=8, heads=2).eval()(batch)
+    out = Student(34, 8, 8)(batch.x, batch.batch)
+    for mode in PLANS['influence_repr']:
+        cfg = configuration(mode, 42)
+        assert cfg['lambda_repr'] == int('P' in mode)
+        assert cfg['lambda_directed'] == 0
+        loss, terms, counts = objective(out, batch, cfg, target, influence=cfg['influence'])
+        assert torch.isfinite(loss) and counts['relation'] == 0 and terms['relation'] == 0
