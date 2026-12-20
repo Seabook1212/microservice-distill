@@ -15,8 +15,8 @@ from .data import export_nodes
 
 WEIGHTS = dict(L='lambda_logits', C='lambda_context', P='lambda_repr',
                R='lambda_rel', D='lambda_directed')
-CORE = ('S', 'LC', 'D', 'LCD')
-SCREEN = CORE + ('L', 'C', 'P', 'R', 'LCP', 'LCR', 'LCD1', 'LCDsym', 'LCPD', 'LCRD', 'LCPRD')
+CORE = ('S', 'LC', 'LCR', 'D', 'LCD')
+SCREEN = CORE + ('L', 'C', 'P', 'R', 'LCP', 'LCD1', 'LCDsym', 'LCPD', 'LCRD', 'LCPRD')
 FULL = tuple(''.join(keys) or 'S' for n in range(6) for keys in itertools.combinations(WEIGHTS, n))
 PLANS = dict(core=CORE, screen=SCREEN, full=FULL)
 METRICS = ('f1', 'gated_top1', 'gated_top3', 'gated_top5', 'gated_mrr')

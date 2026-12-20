@@ -64,11 +64,12 @@ fields = ('windows', 'positive', 'localization_denominator', 'precision', 'recal
 rows = []
 for name, folder in [('eadro', 'eadro'), ('teacher', 'teacher'),
                      ('student-supervised', 'students/supervised'),
-                     ('student-distilled', 'students/context')]:
+                     ('student-distilled', 'students/lcr')]:
     run = root / folder
     report = json.loads((run / 'results/evaluation.json').read_text())
     selected_epoch = report['epoch'] if name == 'eadro' else report['checkpoint_epoch'] + 1
-    rows.append(dict(model=name, selected_epoch=selected_epoch,
+    rows.append(dict(model=name, student_mode=Path(folder).name if name.startswith('student-') else '',
+                     selected_epoch=selected_epoch,
                      train_seconds=float((run / 'train.seconds').read_text().splitlines()[-1]),
                      test_seconds=float((run / 'test.seconds').read_text().splitlines()[-1]),
                      **{key: report[key] for key in fields}))

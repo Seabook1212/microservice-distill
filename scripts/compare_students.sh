@@ -35,10 +35,10 @@ if [[ -z "${NODE_CACHE_DIR:-}" ]]; then
   time "$python_bin" -m student.cli export-nodes --cache "$CACHE_DIR" --output "$nodes"
 fi
 settings=(--device "$device" --epochs "${EPOCHS:-20}" --batch-size "${BATCH_SIZE:-16}")
-for mode in supervised context; do
+for mode in supervised lcr; do
   run="$out/$mode"
   teacher_args=()
-  if [[ "$mode" == context ]]; then teacher_args+=(--teacher-checkpoint "$TEACHER_CHECKPOINT"); fi
+  if [[ "$mode" != supervised ]]; then teacher_args+=(--teacher-checkpoint "$TEACHER_CHECKPOINT"); fi
   mkdir -p "$run"
   printf '\nTraining and testing Student %s\n' "$mode"
   { TIMEFORMAT='%3R'; time "$python_bin" -m student.cli train \
@@ -61,7 +61,7 @@ fields = ('windows', 'positive', 'f1', 'precision', 'recall', 'pr_auc_ap', 'even
           'top1', 'gated_top1', 'gated_top3', 'gated_top5', 'gated_mrr', 'forward_seconds',
           'kpi_normalization', 'source_windows', 'source_manifest_sha256', 'min_validation_f1')
 rows = []
-for mode in ('supervised', 'context'):
+for mode in ('supervised', 'lcr'):
     run = root / mode
     report = json.loads((run / 'results/evaluation.json').read_text())
     rows.append(dict(mode=mode, selected_epoch=report['checkpoint_epoch'] + 1,

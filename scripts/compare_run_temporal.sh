@@ -111,7 +111,7 @@ from pathlib import Path
 
 root = Path(sys.argv[1])
 models = {'teacher': 'teacher', 'eadro': 'eadro', 'modify': 'modify',
-          'student-supervised': 'students/supervised', 'student-distilled': 'students/context'}
+          'student-supervised': 'students/supervised', 'student-distilled': 'students/lcr'}
 fields = ('windows', 'positive', 'localization_denominator', 'independent_events',
           'precision', 'recall', 'f1', 'pr_auc_ap', 'event_recall', 'top1', 'top3', 'top5', 'mrr',
           'gated_top1', 'gated_top3', 'gated_top5', 'gated_mrr', 'parameters',
@@ -121,7 +121,8 @@ for model, folder in models.items():
     run = Path(sys.argv[2]) if model == 'modify' else root / folder
     report = json.loads((run / 'results/evaluation.json').read_text())
     epoch = report['epoch'] if 'epoch' in report else report['checkpoint_epoch'] + 1
-    rows.append(dict(model=model, selected_epoch=epoch,
+    rows.append(dict(model=model, student_mode=Path(folder).name if model.startswith('student-') else '',
+                     selected_epoch=epoch,
                      train_seconds=float((run / 'train.seconds').read_text().splitlines()[-1]),
                      test_seconds=float((run / 'test.seconds').read_text().splitlines()[-1]),
                      **{key: report[key] for key in fields}))

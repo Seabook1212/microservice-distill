@@ -22,7 +22,7 @@ Use `PYTHON_BIN=/path/to/python` for an alternate Python environment.
 The command writes to a fresh `artifacts/re2ob-comparison.*/` directory. It
 builds a Teacher cache, fits a separate Eadro modality cache on the same
 manifest, prepares ART forecast graphs, and trains and evaluates Teacher,
-supervised Student, distilled Student (context and logits), Eadro, MODIFy, and
+supervised Student, distilled Student (LCR, using logits, context and unordered call relations), Eadro, MODIFy, and
 ART. Use `CACHE_DIR` and `EADRO_CACHE_DIR` to reuse compatible caches. Pass
 `DATA_ROOT` again if the raw export is outside the configured path, since ART
 reads the trace CSVs for its forecast graphs.

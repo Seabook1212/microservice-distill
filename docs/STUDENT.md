@@ -21,6 +21,10 @@ The existing `configs/tt.json` and `configs/sn.json` retain their remote server 
 
 ## Training modes
 
+The default is **LCR** (localization logits, window context and unordered observed call relations). It uses unit weights, a logits temperature of 2 and a validation F1 floor of 0.995. This is a working default selected on TrainTicket. Check each application independently with the matched ablations below. If no calls are observed, R contributes zero. Check `counts.relation` in `model/history.json`.
+
+`bash scripts/train_student.sh` now defaults to `lcr`. Use `bash scripts/train_student.sh supervised` for the previous no-argument behavior. To reproduce LC with the same checkpoint selection rule, run `MIN_VALIDATION_F1=0.995 bash scripts/train_student.sh context`. The Python training CLI defaults to `configs/student_lcr.json` when `--config` is omitted. Paired comparisons write the distilled run to `lcr/` alongside `supervised/`. Existing `context/` checkpoints remain usable.
+
 | Config | P (representation) | R (unordered) | L (logits) | C (context) | D (directed) |
 |---|---:|---:|---:|---:|---:|
 | `configs/student_supervised.json` | 0 | 0 | 0 | 0 | 0 |
@@ -28,11 +32,12 @@ The existing `configs/tt.json` and `configs/sn.json` retain their remote server 
 | `configs/student_relation.json` | 0 | 1 | 0 | 0 | 0 |
 | `configs/student_combined.json` | 1 | 1 | 0 | 0 | 0 |
 | `configs/student_logits.json` | 0 | 0 | 1 | 0 | 0 |
+| **`configs/student_lcr.json`** | 0 | 1 | 1 | 1 | 0 |
 | `configs/student_context.json` | 0 | 0 | 1 | 1 | 0 |
 | `configs/student_directed.json` | 0 | 0 | 0 | 0 | 1 |
 | `configs/student_context_directed.json` | 0 | 0 | 1 | 1 | 1 |
 
-The `context`, `directed` and `context_directed` modes enable the context-aware head by default. Set `CONTEXT_LOCALIZATION=1` with `supervised` or `logits` for a matched-head control. Configure loss weights and `teacher_checkpoint` in JSON. The `--teacher-checkpoint` option overrides the configured path. Supervised training needs neither a Teacher checkpoint nor a graph cache:
+The `lcr`, `context`, `directed` and `context_directed` modes enable the context-aware head by default. Set `CONTEXT_LOCALIZATION=1` with `supervised` or `logits` for a matched-head control. Configure loss weights and `teacher_checkpoint` in JSON. The `--teacher-checkpoint` option overrides the configured path. Supervised training needs neither a Teacher checkpoint nor a graph cache:
 
 ```bash
 .venv/bin/python -m student.cli train \
@@ -50,7 +55,7 @@ Replace `tt` with `sn` to run SocialNetwork independently. Omit `--epochs 1` for
 ```bash
 CACHE_DIR=artifacts/tt-smoke NODE_CACHE_DIR=artifacts/tt-student-nodes \
   TEACHER_CHECKPOINT=artifacts/tt-smoke-model/best.pt EPOCHS=1 DEVICE=cpu \
-  bash scripts/train_student.sh combined
+  bash scripts/train_student.sh lcr
 ```
 
 The script creates a fresh output directory, optionally exports nodes, trains, and evaluates. It accepts `PYTHON_BIN`, `DEVICE`, `EPOCHS`, `BATCH_SIZE`, `CACHE_DIR`, `NODE_CACHE_DIR`, and `TEACHER_CHECKPOINT`. Without a checkpoint override, distillation reads `teacher_checkpoint` from the mode config.
@@ -111,17 +116,17 @@ For full experiments, use a separate cache and Teacher for each app, omit `--epo
 
 | Plan | Modes | Question |
 |---|---|---|
-| `core` (default) | S, LC, D, LCD | Does D help on its own or alongside the previous LC baseline? |
-| `screen` | Core + L, C, P, R, LCP, LCR, LCD1, LCDsym, LCPD, LCRD, LCPRD | How do single losses, added relations, hop count and scoring direction affect ranking? |
+| `core` (default) | S, LC, LCR, D, LCD | Compare the new LCR default with supervision, LC and directed alternatives. |
+| `screen` | Core + L, C, P, R, LCP, LCD1, LCDsym, LCPD, LCRD, LCPRD | How do single losses, added relations, hop count and scoring direction affect ranking? |
 | `full` | All 32 on/off combinations, including S | What interactions are missed by screening? |
-| `--modes S LC R D LCD` | Explicit subset in L, C, P, R, D order | Confirm selected configurations with multiple seeds. |
+| `--modes S LC LCR R D LCD` | Explicit subset in L, C, P, R, D order | Confirm selected configurations with multiple seeds. |
 
 `LCD1` restricts D to one hop. `LCDsym` averages the two role scores for each pair while retaining directed reachability. This isolates score asymmetry. R and D also differ in their targets and losses, so comparing R with D alone cannot isolate direction.
 
 ```bash
 .venv/bin/python -m student.ablation --cache "$CACHE_DIR" --nodes "$NODE_CACHE_DIR" \
   --teacher-checkpoint "$TEACHER_CHECKPOINT" --output artifacts/student-kd-confirm \
-  --modes S LC R D LCD LCDsym --device cuda --seeds 42 43 44 --test-finalists
+  --modes S LC LCR R D LCD LCDsym --device cuda --seeds 42 43 44 --test-finalists
 ```
 
 Each Student seed uses the same frozen Teacher. The default is 20 epochs, batch size 16 and `--min-validation-f1 0.995`. Each epoch uses the validation F1-optimal threshold. Epoch selection prioritizes gated MRR among checkpoints meeting the F1 floor and otherwise prioritizes F1. `validation.csv` records per-seed selected epochs (one-based), metrics and relation coverage. `summary.csv` applies the same selection rule to mean validation metrics and includes sample standard deviations. Exact ties retain plan order. Inspect coverage before interpreting any improvements. The runner requires mapped validation roots.

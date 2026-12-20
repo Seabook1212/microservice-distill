@@ -114,7 +114,7 @@ DEVICE=cuda bash scripts/compare_run_temporal.sh tt
 DEVICE=cuda bash scripts/compare_run_temporal.sh sn
 ```
 
-The runner trains, selects checkpoints on validation and evaluates five models for each app. It runs the GRU + GATv2 Teacher, Eadro, MODIFy, the supervised Student and the Student with context and logits distillation from the new Teacher checkpoint. It checks the shared window digest and test denominators across all five reports before writing `comparison.csv`. Each app prints its own `artifacts/<app>-run-temporal.*/` output path.
+The runner trains, selects checkpoints on validation and evaluates five models for each app. It runs the GRU + GATv2 Teacher, Eadro, MODIFy, the supervised Student and the Student with LCR distillation (localization logits, window context and unordered call relations) from the new Teacher checkpoint. It checks the shared window digest and test denominators across all five reports before writing `comparison.csv`. Each app prints its own `artifacts/<app>-run-temporal.*/` output path.
 
 The `run-temporal` split follows MODIFy's within-run time split and keeps the project's 10-second windows with one-second strides. For each collection run, the first 70% of the timeline is development and the final 30% is test. The last 10% of development is reserved for validation, yielding approximately 63/7/30 by time. The repository's window and label rules apply independently inside each partition. Raw telemetry intervals cannot overlap across partitions. An injection spanning a cutoff can contribute separate windows to multiple partitions, and the split audit records shared fault events.
 
@@ -149,9 +149,11 @@ Set `CONTEXT_LOCALIZATION=1` to give the shared per-service localization head bo
 
 ## Student and knowledge distillation
 
+The default distilled Student uses [LCR](configs/student_lcr.json). Run `bash scripts/train_student.sh` with `CACHE_DIR` and `TEACHER_CHECKPOINT` set. Explicit `context` (LC) and `supervised` modes remain available.
+
 The graph-free Student supports supervised training and five independently weighted losses for node representations, unordered relations, localization logits, window context and directed one- and two-hop relations. It reuses the Teacher's node features, normalization, labels, and cached splits. Its inference API needs only node sequences, window membership, service IDs for ranking, and optional masks; no Teacher or call graph is required.
 
-See [Student usage and architecture](docs/STUDENT.md) for node export, training, evaluation, inference, frozen-Teacher checks and matched latency comparisons. The [Student ablation runner](docs/STUDENT.md#matched-student-experiments) compares four core variants, a 15-run screen or all 32 loss combinations on validation. Existing Teacher commands and model behavior remain unchanged.
+See [Student usage and architecture](docs/STUDENT.md) for node export, training, evaluation, inference, frozen-Teacher checks and matched latency comparisons. The [Student ablation runner](docs/STUDENT.md#matched-student-experiments) compares five core variants, a 15-run screen or all 32 loss combinations on validation. Existing Teacher commands and model behavior remain unchanged.
 
 ## Teacher encoder comparisons
 

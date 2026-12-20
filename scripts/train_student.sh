@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-mode="${1:-supervised}"
+mode="${1:-lcr}"
 case "$mode" in
-  supervised|representation|relation|combined|logits|context|directed|context_directed) ;;
-  *) echo 'Usage: train_student.sh supervised|representation|relation|combined|logits|context|directed|context_directed' >&2; exit 2;;
+  lcr|supervised|representation|relation|combined|logits|context|directed|context_directed) ;;
+  *) echo 'Usage: train_student.sh lcr|supervised|representation|relation|combined|logits|context|directed|context_directed' >&2; exit 2;;
 esac
 if [[ "$mode" != supervised || -z "${NODE_CACHE_DIR:-}" ]]; then
   : "${CACHE_DIR:?Set CACHE_DIR to the existing Teacher cache}"

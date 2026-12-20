@@ -13,6 +13,8 @@ from teacher.normalization import NodeNormalizer
 from .data import NodeDataset, export_nodes, manifest_hash
 from .model import Student, BatchAdapter
 
+DEFAULT_CONFIG = Path(__file__).resolve().parents[1] / 'configs/student_lcr.json'
+
 
 def load_teacher(path, metadata, device):
     from teacher.model import Teacher
@@ -177,6 +179,9 @@ def evaluate(args):
                   source_manifest_sha256=ds.export_meta['source_manifest_sha256'],
                   min_validation_f1=state['config'].get('min_validation_f1'),
                   context_localization=state['model_config'].get('context_localization', False),
+                  lambda_repr=state['config'].get('lambda_repr', 0),
+                  lambda_rel=state['config'].get('lambda_rel', 0),
+                  lambda_logits=state['config'].get('lambda_logits', 0),
                   lambda_context=state['config'].get('lambda_context', 0),
                   lambda_directed=state['config'].get('lambda_directed', 0))
     for row in rows:
@@ -220,7 +225,8 @@ def infer_payload(model, state, payload, device, top_k=5, raw=False):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('command', choices=['export-nodes', 'train', 'evaluate', 'infer'])
-    p.add_argument('--config'); p.add_argument('--cache'); p.add_argument('--nodes')
+    p.add_argument('--config', default=DEFAULT_CONFIG, help='Training config (default: configs/student_lcr.json)')
+    p.add_argument('--cache'); p.add_argument('--nodes')
     p.add_argument('--output', required=True); p.add_argument('--checkpoint'); p.add_argument('--teacher-checkpoint')
     p.add_argument('--epochs', type=int); p.add_argument('--batch-size', type=int)
     p.add_argument('--min-validation-f1', type=float, help='Prefer gated MRR among epochs meeting this validation F1 floor')

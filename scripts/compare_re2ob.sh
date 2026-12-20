@@ -86,7 +86,7 @@ from pathlib import Path
 
 root = Path(sys.argv[1])
 models = {'teacher': 'teacher', 'student-supervised': 'students/supervised',
-          'student-distilled': 'students/context', 'eadro': 'eadro', 'modify': 'modify', 'art': 'art'}
+          'student-distilled': 'students/lcr', 'eadro': 'eadro', 'modify': 'modify', 'art': 'art'}
 matching = ('source_windows', 'windows', 'positive', 'localization_denominator', 'independent_events',
             'batch_size', 'device')
 fields = (*matching, 'threshold', 'precision', 'recall', 'f1', 'pr_auc_ap', 'event_recall',
@@ -97,7 +97,8 @@ for model, folder in models.items():
     run = root / folder
     report = json.loads((run / 'results/evaluation.json').read_text())
     epoch = report['epoch'] if 'epoch' in report else report['checkpoint_epoch'] + 1
-    rows.append(dict(model=model, selected_epoch=epoch,
+    rows.append(dict(model=model, student_mode=Path(folder).name if model.startswith('student-') else '',
+                     selected_epoch=epoch,
                      train_seconds=float((run / 'train.seconds').read_text().splitlines()[-1]),
                      test_seconds=float((run / 'test.seconds').read_text().splitlines()[-1]),
                      **{key: report[key] for key in fields}))

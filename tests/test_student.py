@@ -265,3 +265,19 @@ def test_distillation_plans_and_validation_selection():
     result = summarize(rows, .995)
     assert [r['mode'] for r in result] == ['LC', 'LCD', 'S']
     assert result[1]['gated_mrr_std'] > 0
+
+
+def test_lcr_default_matches_ablation_and_keeps_lc():
+    import json
+    from student.ablation import CORE, SCREEN, FULL, WEIGHTS, configuration
+    from student.cli import DEFAULT_CONFIG
+
+    cfg = json.loads(DEFAULT_CONFIG.read_text())
+    assert {key for key, weight in WEIGHTS.items() if cfg[weight]} == set('LCR')
+    expected = configuration('LCR', 42)
+    assert all(expected[key] == value for key, value in cfg.items())
+    legacy = json.loads(DEFAULT_CONFIG.with_name('student_context.json').read_text())
+    assert {key for key, weight in WEIGHTS.items() if legacy.get(weight)} == set('LC')
+    assert set(CORE) == {'S', 'LC', 'LCR', 'D', 'LCD'}
+    assert len(set(SCREEN)) == len(SCREEN) == 15
+    assert len(set(FULL)) == 32
