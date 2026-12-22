@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+<rect width="1600" height="900" fill="#FFFFFF"/>
+<g id="Heading">
+<text x="50" y="76.51" font-family="Arial, sans-serif" font-size="48" font-weight="700" text-anchor="start" fill="#10263F">Knowledge distillation for microservice diagnosis</text>
+<text x="51" y="125.60" font-family="Arial, sans-serif" font-size="25" font-weight="400" text-anchor="start" fill="#415A72">The Teacher uses the call graph during training. The Student detects anomalies and ranks services from telemetry alone.</text>
+<line x1="50" y1="154" x2="1550" y2="154" stroke="#CDD9E4" stroke-width="2" stroke-linecap="round"/>
+</g>
+<g id="Sections">
+<text x="50" y="209.01" font-family="Arial, sans-serif" font-size="32" font-weight="700" text-anchor="start" fill="#112C48">Five targets at the end of each window</text>
+<text x="904" y="209.01" font-family="Arial, sans-serif" font-size="32" font-weight="700" text-anchor="start" fill="#112C48">Two ways to learn within a window</text>
+<line x1="863" y1="184" x2="863" y2="723" stroke="#CDD9E4" stroke-width="2" stroke-linecap="round"/>
+</g>
+<g id="L-Localization-logits">
+<circle cx="76" cy="272" r="23" fill="#006E70" stroke="none" stroke-width="2"/>
+<text x="76" y="281.63" font-family="Arial, sans-serif" font-size="28" font-weight="700" text-anchor="middle" fill="#FFFFFF">L</text>
+<text x="120" y="265.29" font-family="Arial, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#112C48">Localization logits</text>
+<text x="120" y="298.08" font-family="Arial, sans-serif" font-size="23.5" font-weight="400" text-anchor="start" fill="#415A72">Match the Teacher’s probability distribution over root causes.</text>
+<line x1="50" y1="316" x2="824" y2="316" stroke="#CDD9E4" stroke-width="1.3" stroke-linecap="round"/>
+</g>
+<g id="C-Window-context">
+<circle cx="76" cy="360" r="23" fill="#006E70" stroke="none" stroke-width="2"/>
+<text x="76" y="369.63" font-family="Arial, sans-serif" font-size="28" font-weight="700" text-anchor="middle" fill="#FFFFFF">C</text>
+<text x="120" y="353.29" font-family="Arial, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#112C48">Window context</text>
+<text x="120" y="386.08" font-family="Arial, sans-serif" font-size="23.5" font-weight="400" text-anchor="start" fill="#415A72">Match the mean and max of service vectors across the system.</text>
+<line x1="50" y1="404" x2="824" y2="404" stroke="#CDD9E4" stroke-width="1.3" stroke-linecap="round"/>
+</g>
+<g id="P-Service-representations">
+<circle cx="76" cy="448" r="23" fill="#006E70" stroke="none" stroke-width="2"/>
+<text x="76" y="457.63" font-family="Arial, sans-serif" font-size="28" font-weight="700" text-anchor="middle" fill="#FFFFFF">P</text>
+<text x="120" y="441.29" font-family="Arial, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#112C48">Service representations</text>
+<text x="120" y="474.08" font-family="Arial, sans-serif" font-size="23.5" font-weight="400" text-anchor="start" fill="#415A72">Match each service’s vector after graph attention.</text>
+<line x1="50" y1="492" x2="824" y2="492" stroke="#CDD9E4" stroke-width="1.3" stroke-linecap="round"/>
+</g>
+<g id="R-Pairwise-relations">
+<circle cx="76" cy="536" r="23" fill="#006E70" stroke="none" stroke-width="2"/>
+<text x="76" y="545.63" font-family="Arial, sans-serif" font-size="28" font-weight="700" text-anchor="middle" fill="#FFFFFF">R</text>
+<text x="120" y="529.29" font-family="Arial, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#112C48">Pairwise relations</text>
+<text x="120" y="562.08" font-family="Arial, sans-serif" font-size="23.5" font-weight="400" text-anchor="start" fill="#415A72">Match cosine similarity for each connected pair of services.</text>
+<line x1="50" y1="580" x2="824" y2="580" stroke="#CDD9E4" stroke-width="1.3" stroke-linecap="round"/>
+</g>
+<g id="D-Directed-multi-hop-relations">
+<circle cx="76" cy="624" r="23" fill="#006E70" stroke="none" stroke-width="2"/>
+<text x="76" y="633.63" font-family="Arial, sans-serif" font-size="28" font-weight="700" text-anchor="middle" fill="#FFFFFF">D</text>
+<text x="120" y="617.29" font-family="Arial, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#112C48">Directed multi-hop relations</text>
+<text x="120" y="650.08" font-family="Arial, sans-serif" font-size="23.5" font-weight="400" text-anchor="start" fill="#415A72">Match how each caller scores services one or two hops away.</text>
+</g>
+<g id="Influence-weighting">
+<rect x="50" y="676" width="774" height="53" rx="6" fill="#EBF8F6" stroke="none" stroke-width="1.6"/>
+<text x="68" y="709.91" font-family="Arial, sans-serif" font-size="23" font-weight="700" text-anchor="start" fill="#006E70">Optional topology or fault weighting applies only to P and R.</text>
+</g>
+<g id="A-State-distillation">
+<circle cx="930" cy="261" r="23" fill="#244FB6" stroke="none" stroke-width="2"/>
+<text x="930" y="270.63" font-family="Arial, sans-serif" font-size="28" font-weight="700" text-anchor="middle" fill="#FFFFFF">A</text>
+<text x="971" y="270.29" font-family="Arial, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#244FB6">State distillation</text>
+<text x="904" y="318.08" font-family="Arial, sans-serif" font-size="23.5" font-weight="400" text-anchor="start" fill="#415A72">Match each service’s state at 3, 6 and 10 seconds.</text>
+<text x="1110" y="362.22" font-family="Arial, sans-serif" font-size="21" font-weight="700" text-anchor="middle" fill="#415A72">3 s</text>
+<text x="1287" y="362.22" font-family="Arial, sans-serif" font-size="21" font-weight="700" text-anchor="middle" fill="#415A72">6 s</text>
+<text x="1500" y="362.22" font-family="Arial, sans-serif" font-size="21" font-weight="700" text-anchor="middle" fill="#415A72">10 s</text>
+<text x="904" y="396.91" font-family="Arial, sans-serif" font-size="23" font-weight="700" text-anchor="start" fill="#112C48">Teacher</text>
+<text x="904" y="459.91" font-family="Arial, sans-serif" font-size="23" font-weight="700" text-anchor="start" fill="#006E70">Student</text>
+<line x1="1110" y1="389" x2="1500" y2="389" stroke="#CDD9E4" stroke-width="3" stroke-linecap="round"/>
+<circle cx="1110" cy="389" r="10" fill="#112C48" stroke="none" stroke-width="2"/>
+<circle cx="1287" cy="389" r="10" fill="#112C48" stroke="none" stroke-width="2"/>
+<circle cx="1500" cy="389" r="10" fill="#112C48" stroke="none" stroke-width="2"/>
+<line x1="1110" y1="452" x2="1500" y2="452" stroke="#CDD9E4" stroke-width="3" stroke-linecap="round"/>
+<circle cx="1110" cy="452" r="10" fill="#006E70" stroke="none" stroke-width="2"/>
+<circle cx="1287" cy="452" r="10" fill="#006E70" stroke="none" stroke-width="2"/>
+<circle cx="1500" cy="452" r="10" fill="#006E70" stroke="none" stroke-width="2"/>
+<line x1="1110" y1="404" x2="1110.0" y2="430.0" stroke="#244FB6" stroke-width="3" stroke-linecap="round"/>
+<polygon points="1110,438 1115.5,428.0 1104.5,428.0" fill="#244FB6"/>
+<line x1="1287" y1="404" x2="1287.0" y2="430.0" stroke="#244FB6" stroke-width="3" stroke-linecap="round"/>
+<polygon points="1287,438 1292.5,428.0 1281.5,428.0" fill="#244FB6"/>
+<line x1="1500" y1="404" x2="1500.0" y2="430.0" stroke="#244FB6" stroke-width="3" stroke-linecap="round"/>
+<polygon points="1500,438 1505.5,428.0 1494.5,428.0" fill="#244FB6"/>
+<line x1="904" y1="486" x2="1550" y2="486" stroke="#CDD9E4" stroke-width="1.4" stroke-linecap="round"/>
+</g>
+<g id="B-State-transition-distillation">
+<circle cx="930" cy="528" r="23" fill="#244FB6" stroke="none" stroke-width="2"/>
+<text x="930" y="537.63" font-family="Arial, sans-serif" font-size="28" font-weight="700" text-anchor="middle" fill="#FFFFFF">B</text>
+<text x="971" y="537.29" font-family="Arial, sans-serif" font-size="27" font-weight="700" text-anchor="start" fill="#244FB6">State transition distillation</text>
+<text x="904" y="585.08" font-family="Arial, sans-serif" font-size="23.5" font-weight="400" text-anchor="start" fill="#415A72">Match the change in each service’s state between steps.</text>
+<text x="1110" y="629.22" font-family="Arial, sans-serif" font-size="21" font-weight="700" text-anchor="middle" fill="#415A72">3 s</text>
+<text x="1287" y="629.22" font-family="Arial, sans-serif" font-size="21" font-weight="700" text-anchor="middle" fill="#415A72">6 s</text>
+<text x="1500" y="629.22" font-family="Arial, sans-serif" font-size="21" font-weight="700" text-anchor="middle" fill="#415A72">10 s</text>
+<text x="904" y="663.91" font-family="Arial, sans-serif" font-size="23" font-weight="700" text-anchor="start" fill="#112C48">Teacher</text>
+<text x="904" y="726.91" font-family="Arial, sans-serif" font-size="23" font-weight="700" text-anchor="start" fill="#006E70">Student</text>
+<line x1="1123" y1="656" x2="1262.0" y2="656.0" stroke="#112C48" stroke-width="4" stroke-linecap="round"/>
+<polygon points="1273,656 1260.0,648.85 1260.0,663.15" fill="#112C48"/>
+<line x1="1300" y1="656" x2="1475.0" y2="656.0" stroke="#112C48" stroke-width="4" stroke-linecap="round"/>
+<polygon points="1486,656 1473.0,648.85 1473.0,663.15" fill="#112C48"/>
+<circle cx="1110" cy="656" r="8" fill="#FFFFFF" stroke="#112C48" stroke-width="3.4"/>
+<circle cx="1287" cy="656" r="8" fill="#FFFFFF" stroke="#112C48" stroke-width="3.4"/>
+<circle cx="1500" cy="656" r="8" fill="#FFFFFF" stroke="#112C48" stroke-width="3.4"/>
+<line x1="1123" y1="719" x2="1262.0" y2="719.0" stroke="#006E70" stroke-width="4" stroke-linecap="round"/>
+<polygon points="1273,719 1260.0,711.85 1260.0,726.15" fill="#006E70"/>
+<line x1="1300" y1="719" x2="1475.0" y2="719.0" stroke="#006E70" stroke-width="4" stroke-linecap="round"/>
+<polygon points="1486,719 1473.0,711.85 1473.0,726.15" fill="#006E70"/>
+<circle cx="1110" cy="719" r="8" fill="#FFFFFF" stroke="#006E70" stroke-width="3.4"/>
+<circle cx="1287" cy="719" r="8" fill="#FFFFFF" stroke="#006E70" stroke-width="3.4"/>
+<circle cx="1500" cy="719" r="8" fill="#FFFFFF" stroke="#006E70" stroke-width="3.4"/>
+<line x1="1198.5" y1="665" x2="1198.5" y2="702.0" stroke="#244FB6" stroke-width="3" stroke-linecap="round"/>
+<polygon points="1198.5,710 1204.0,700.0 1193.0,700.0" fill="#244FB6"/>
+<text x="1209.5" y="694.38" font-family="Arial, sans-serif" font-size="20" font-weight="700" text-anchor="start" fill="#244FB6">Δ</text>
+<line x1="1393.5" y1="665" x2="1393.5" y2="702.0" stroke="#244FB6" stroke-width="3" stroke-linecap="round"/>
+<polygon points="1393.5,710 1399.0,700.0 1388.0,700.0" fill="#244FB6"/>
+<text x="1404.5" y="694.38" font-family="Arial, sans-serif" font-size="20" font-weight="700" text-anchor="start" fill="#244FB6">Δ</text>
+</g>
+<g id="Experiment-settings">
+<rect x="50" y="765" width="1500" height="105" rx="8" fill="#112C48" stroke="none" stroke-width="1.6"/>
+<text x="78" y="803.57" font-family="Arial, sans-serif" font-size="22" font-weight="700" text-anchor="start" fill="#72EBDA">Default Student</text>
+<text x="78" y="848.98" font-family="Arial, sans-serif" font-size="29" font-weight="700" text-anchor="start" fill="#FFFFFF">L + C + R</text>
+<line x1="389" y1="785" x2="389" y2="851" stroke="#4A647D" stroke-width="2" stroke-linecap="round"/>
+<text x="425" y="803.57" font-family="Arial, sans-serif" font-size="22" font-weight="700" text-anchor="start" fill="#72EBDA">Temporal experiment</text>
+<text x="425" y="846.94" font-family="Arial, sans-serif" font-size="26" font-weight="700" text-anchor="start" fill="#FFFFFF">Compare L + C + P + R with topology weighting alone, with A, and with B.</text>
+</g>
+</svg>

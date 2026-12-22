@@ -14,7 +14,7 @@ import ijson
 import numpy as np
 import torch
 from torch_geometric.data import Data
-from . import re2ob
+from . import event_split, re2ob
 from .edge_gru import EDGE_SEQUENCE_FEATURES, edge_sequences
 from .log_features import LogFeatures, log_tokens
 from .normalization import KPI_NORMALIZATIONS, NodeNormalizer, ServiceKPIStats
@@ -30,6 +30,7 @@ EADRO_SPLIT = 'chronological_60_40_v1'
 MATCHED_EADRO_SPLIT = 'upstream_random_v1'
 RUN_TEMPORAL_SPLIT = 'run_temporal_v1'
 MATCHED_WINDOW_POLICIES = {'upstream-random': MATCHED_EADRO_SPLIT,
+                           event_split.POLICY: event_split.STRATEGY,
                            'run-temporal': RUN_TEMPORAL_SPLIT}
 VALIDATION_FRACTION_OF_DEVELOPMENT = .1
 
@@ -482,11 +483,25 @@ def add_call_edges(data, groups, start, t, cfg):
     return data, evidence
 
 
+def event_windows(runs, services, cfg, limit):
+    if limit < 0:
+        raise ValueError('Window limit must be nonnegative')
+    adapter = TTAdapter if cfg['app'] == 'TT' else SNAdapter
+    segments, assignments = event_split.segments_for_events(runs, cfg, adapter.fault_service)
+    windows, dropped = plan_windows(runs, segments, services, cfg, limit)
+    audit = event_split.audit_events(windows, assignments, services)
+    return windows, segments, dropped, assignments, audit
+
+
 def matched_windows(runs, services, cfg, source_meta, source_rows):
     if source_meta['services'] != services or window_identity(source_rows) != source_meta['source_windows']:
         raise ValueError('Eadro service catalog or source manifest does not match')
     limit = source_meta['smoke_limit_per_group']
-    if source_meta['split_policy'] == 'run-temporal':
+    if source_meta['split_policy'] == event_split.POLICY:
+        windows, segments, dropped, assignments, _ = event_windows(runs, services, cfg, limit)
+        if source_meta['event_assignments'] != assignments:
+            raise ValueError('Fault event assignments differ from source cache')
+    elif source_meta['split_policy'] == 'run-temporal':
         segments = run_temporal_segments(runs, source_meta['requested_test_ratio'])
         windows, dropped = plan_windows(runs, segments, services, cfg, limit)
     else:
@@ -505,11 +520,13 @@ def matched_windows(runs, services, cfg, source_meta, source_rows):
 def preprocess(cfg, out, limit=0, eadro_window_cache=None, split_policy=None):
     cfg = protocol_config(cfg, cfg.get('protocol', 'run'))
     if split_policy is not None:
-        if split_policy != 'upstream-random' or cfg['protocol'] != 'eadro':
-            raise ValueError('upstream-random requires --protocol eadro')
+        if split_policy not in ('upstream-random', event_split.POLICY) or cfg['protocol'] != 'eadro':
+            raise ValueError('upstream-random and fault-event require --protocol eadro')
         if eadro_window_cache is not None or cfg.get('development_fold') is not None:
-            raise ValueError('Choose either upstream-random, a source cache, or a development fold')
-        cfg['split_strategy'] = MATCHED_EADRO_SPLIT
+            raise ValueError('Choose a split policy, a source cache, or a development fold')
+        cfg['split_strategy'] = MATCHED_WINDOW_POLICIES[split_policy]
+        if split_policy == event_split.POLICY:
+            cfg.setdefault('event_fold', 1)
     source_meta = None
     if eadro_window_cache is not None:
         source = Path(eadro_window_cache)
@@ -517,7 +534,7 @@ def preprocess(cfg, out, limit=0, eadro_window_cache=None, split_policy=None):
         source_policy = source_meta.get('split_policy')
         if (cfg['protocol'] != 'eadro' or source_meta.get('format') != 'eadro_v1'
                 or source_policy not in MATCHED_WINDOW_POLICIES or source_meta.get('app') != cfg['app']):
-            raise ValueError('Expected an upstream-random or run-temporal Eadro cache for the same app and --protocol eadro')
+            raise ValueError('Expected a compatible Eadro split cache for the same app and --protocol eadro')
         for key in ('window_seconds', 'slice_seconds', 'stride_seconds', 'positive_overlap'):
             if cfg[key] != source_meta['config'][key]:
                 raise ValueError(f'Eadro window config mismatch: {key}')
@@ -527,6 +544,8 @@ def preprocess(cfg, out, limit=0, eadro_window_cache=None, split_policy=None):
             raise ValueError('Matched caches inherit the source validation split')
         limit = source_meta['smoke_limit_per_group']
         cfg['split_strategy'] = MATCHED_WINDOW_POLICIES[source_policy]
+        if source_policy == event_split.POLICY:
+            cfg.update(event_fold=source_meta['config']['event_fold'], seed=source_meta['config']['seed'])
         source_rows = json.loads((source / 'manifest.json').read_text())
     out = Path(out); out.mkdir(parents=True,exist_ok=True)
     if (out/'manifest.json').exists():
@@ -551,6 +570,8 @@ def preprocess(cfg, out, limit=0, eadro_window_cache=None, split_policy=None):
         windows, segments, dropped = re2ob.plan_windows(runs, services, cfg, limit)
     elif source_meta is not None:
         windows, segments, dropped = matched_windows(runs, services, cfg, source_meta, source_rows)
+    elif split_policy == event_split.POLICY:
+        windows, segments, dropped, assignments, audit = event_windows(runs, services, cfg, limit)
     elif split_policy == 'upstream-random':
         segments = {r['name']: [(None, r['meta']['start'], r['meta']['end'])] for r in runs}
         windows, dropped = plan_windows(runs, segments, services, cfg, limit)
@@ -607,6 +628,8 @@ def preprocess(cfg, out, limit=0, eadro_window_cache=None, split_policy=None):
     if source_meta is not None:
         meta['source_windows'] = source_meta['source_windows']
         meta['split_audit'] = source_meta['split_audit']
+        if source_meta['split_policy'] == event_split.POLICY:
+            meta['event_assignments'] = source_meta['event_assignments']
         if source_meta['split_policy'] == 'run-temporal':
             meta['requested_test_ratio'] = source_meta['requested_test_ratio']
             meta['validation_fraction_of_training_pool'] = source_meta['validation_fraction_of_training_pool']
@@ -614,6 +637,9 @@ def preprocess(cfg, out, limit=0, eadro_window_cache=None, split_policy=None):
         meta['source_windows'] = window_identity(manifest)
         meta['split_audit'] = audit_split(windows, include_validation=True)
         meta['re2ob_cases'] = dict(Counter(run['split'] for run in runs))
+    elif split_policy == event_split.POLICY:
+        meta.update(source_windows=window_identity(manifest), split_audit=audit,
+                    event_assignments=assignments)
     elif split_policy == 'upstream-random':
         meta['source_windows'] = window_identity(manifest)
         meta['split_audit'] = dict(audit_split(windows), discarded_by_rounding=discarded)

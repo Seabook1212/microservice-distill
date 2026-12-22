@@ -7,6 +7,7 @@ from torch_geometric.data import Batch
 from .data import (MATCHED_EADRO_SPLIT, RUN_TEMPORAL_SPLIT, WindowDataset,
                    check_cache_protocol, window_identity)
 from .edge_gru import EDGE_SEQUENCE_FEATURES, OBSERVED
+from . import event_split
 from .re2ob import STRATEGY as RE2OB_SPLIT
 
 
@@ -22,12 +23,16 @@ def validate(cache):
     strategy = meta['config'].get('split_strategy')
     window_random = strategy == MATCHED_EADRO_SPLIT
     run_temporal = strategy == RUN_TEMPORAL_SPLIT
-    if window_random or run_temporal or strategy == RE2OB_SPLIT:
+    event_level = strategy == event_split.STRATEGY
+    if event_level:
+        audit = event_split.audit_events(run_rows, meta['event_assignments'], meta['services'])
+        assert audit == meta['split_audit'], 'Event audit changed'
+    if window_random or run_temporal or event_level or strategy == RE2OB_SPLIT:
         assert window_identity(rows) == meta['source_windows'], 'Window manifest changed'
     shared_events = sum(len(splits) > 1 for splits in event_splits.values())
     overlapping = False
     for group in run_rows.values():
-        if not (window_random or run_temporal) and any(row['event_ids'] for row in group):
+        if not (window_random or run_temporal or event_level) and any(row['event_ids'] for row in group):
             assert len({row['split'] for row in group}) == 1, 'Fault run crosses splits'
         latest_end = {}
         for row in sorted(group, key=lambda r: r['start']):

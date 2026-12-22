@@ -217,11 +217,13 @@ def main():
     p=argparse.ArgumentParser();p.add_argument('command',choices=['preprocess','train','evaluate','calibrate']);p.add_argument('--config');p.add_argument('--data-root');p.add_argument('--cache',required=True);p.add_argument('--output',default='artifacts/model');p.add_argument('--checkpoint');p.add_argument('--limit-per-group',type=int,default=0);p.add_argument('--epochs',type=int);p.add_argument('--device',default='auto',choices=['auto','cpu','cuda']);p.add_argument('--split',default='test',choices=['train','val','test']);p.add_argument('--top-k',type=int,default=5)
     p.add_argument('--protocol', choices=['run', 'eadro', 're2ob'], help='Window and split protocol for preprocessing')
     p.add_argument('--re2ob-smoke-groups', type=int, help='Limit RE2-OB to this many service/fault groups')
-    p.add_argument('--split-policy', choices=['upstream-random'],
-                   help='Build the original Eadro random window split directly from raw data')
+    p.add_argument('--split-policy', choices=['upstream-random', 'fault-event'],
+                   help='TT/SN Eadro windows with shuffled windows or whole fault events')
+    p.add_argument('--event-fold', choices=(1, 2, 3), type=int,
+                   help='Rotate train, validation and test event groups (default 1)')
     p.add_argument('--log-features', choices=['levels', 'drain_hawkes'], help='Log features for preprocessing')
     p.add_argument('--kpi-normalization', choices=KPI_NORMALIZATIONS, help='KPI scaling for preprocessing')
-    p.add_argument('--eadro-window-cache', help='Match the windows of an upstream-random or run-temporal Eadro cache')
+    p.add_argument('--eadro-window-cache', help='Match the windows of an existing Eadro comparison cache')
     p.add_argument('--development-fold', type=int, help='Hold out the numbered development fault run for validation')
     p.add_argument('--max-validation-fpr', type=float, help='Maximum validation normal-window false-positive rate')
     p.add_argument('--static-topology', action='store_true', help='Add static TT dependency edges during training')
@@ -234,6 +236,8 @@ def main():
     p.add_argument('--edge-gru-hidden', type=int, help='Training only: GATv2 edge GRU width (0 disables it)')
     p.add_argument('--seed', type=int, help='Training seed only, independent of the cached split')
     args=p.parse_args()
+    if args.event_fold is not None and (args.command != 'preprocess' or args.split_policy != 'fault-event'):
+        p.error('--event-fold requires preprocess --split-policy fault-event')
     if args.edge_sequences and args.command != 'preprocess':
         p.error('--edge-sequences is a preprocessing option')
     if (args.edge_gru_hidden is not None or args.seed is not None) and args.command != 'train':
@@ -248,6 +252,8 @@ def main():
     cfg=json.loads(Path(args.config).read_text()) if args.config else None
     if args.data_root:cfg['data_root']=args.data_root
     if args.command == 'preprocess':
+        if args.event_fold is not None:
+            cfg['event_fold'] = args.event_fold
         if args.edge_sequences:
             cfg['edge_sequences'] = True
         if args.re2ob_smoke_groups is not None:

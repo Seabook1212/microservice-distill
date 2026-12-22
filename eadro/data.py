@@ -9,7 +9,7 @@ import numpy as np
 import torch
 from torch.utils.data import Dataset
 
-from teacher import re2ob
+from teacher import event_split, re2ob
 from teacher.data import (MATCHED_WINDOW_POLICIES, METRICS, SNAdapter, TTAdapter,
                           VALIDATION_FRACTION_OF_DEVELOPMENT, check_cache_protocol, discover,
                           dump, interval_rows, matched_windows, metric_names, plan_windows, protocol_config,
@@ -168,7 +168,7 @@ def preprocess(cfg, output, limit, maximum, backend, window_cache=None,
         test_ratio = meta.get('requested_test_ratio', test_ratio)
     else:
         policy = split_policy or policy
-    if policy not in SPLIT_POLICIES:
+    if policy not in SPLIT_POLICIES and not (expected is not None and policy == event_split.POLICY):
         raise ValueError(f'Unknown Eadro split policy: {policy}')
     if is_ob != (policy == re2ob.POLICY):
         raise ValueError('The case-stratified split is required for RE2-OB and only applies to RE2-OB')
@@ -255,7 +255,9 @@ def preprocess(cfg, output, limit, maximum, backend, window_cache=None,
         metadata.update(metric_dim=channels, topology_source='pre_injection_train_windows_with_self_loops')
     if trace_count:
         metadata['trace_with_count_features'] = list(TRACE_FEATURES)
-    if policy in MATCHED_WINDOW_POLICIES:
+    if policy == event_split.POLICY:
+        metadata.update(event_assignments=meta['event_assignments'], split_audit=meta['split_audit'])
+    elif policy in MATCHED_WINDOW_POLICIES:
         cfg['split_strategy'] = MATCHED_WINDOW_POLICIES[policy]
         metadata['requested_test_ratio'] = test_ratio
     if policy == 'upstream-random':

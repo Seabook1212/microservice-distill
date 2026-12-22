@@ -107,6 +107,17 @@ For Eadro comparisons, `DEV_VAL_FOLD` selects the one-based chronological fault 
 
 To compare against a completed Eadro `upstream-random` experiment, set `PROTOCOL=eadro EADRO_WINDOW_CACHE=<eadro-cache>` with a fresh Teacher cache. The Teacher rebuilds its own features on exactly those windows and records the source manifest digest. Validation reports overlap inherited from the source protocol. The default Eadro chronological split retains its isolation checks.
 
+### Fault-event comparison on TT and SN
+
+Use the [three-fold fault-event protocol](docs/FAULT_EVENT.md) to compare all eight models on held-out injections. Each fold assigns one injection per root service to each split before windowing. A single run can contribute separate injections to different splits.
+
+```bash
+DEVICE=cuda FOLDS="1 2 3" bash scripts/compare_fault_event.sh sn
+DEVICE=cuda FOLDS="1 2 3" bash scripts/compare_fault_event.sh tt
+```
+
+Omit `FOLDS` to run only fold 1. Each invocation writes a new directory under `artifacts/` with per-fold results in `comparison.csv` and fold averages in `summary.csv`.
+
 ### Within-run temporal comparison
 
 ```bash

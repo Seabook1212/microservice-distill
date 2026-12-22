@@ -184,8 +184,8 @@ def main(*, model_class=Eadro, model_name='eadro'):
     prep.add_argument('--data-root')
     prep.add_argument('--cache', required=True)
     prep.add_argument('--window-cache', help='Match the exact windows of an existing Teacher cache')
-    split_help = ('Defaults to upstream-random, or chronological with --window-cache'
-                  if eadro else 'Defaults to chronological')
+    split_help = ('Inherits --window-cache when supplied. Otherwise defaults to '
+                  + ('upstream-random' if eadro else 'chronological') + ' for TT/SN.')
     prep.add_argument('--split-policy', choices=SPLIT_POLICIES, help=split_help)
     prep.add_argument('--test-ratio', type=float, default=.3,
                       help='Test fraction for upstream-random or run-temporal (default: 0.30)')
@@ -224,12 +224,10 @@ def main(*, model_class=Eadro, model_name='eadro'):
             parser.error('Use a nonnegative window limit and at least one log template')
         if not 0 < args.test_ratio < 1:
             parser.error('--test-ratio must be between 0 and 1')
-        if args.window_cache and args.split_policy not in (None, 'chronological', re2ob.POLICY):
-            parser.error('--window-cache requires a chronological or case-stratified split')
         cfg = json.loads(Path(args.config).read_text())
         if args.data_root:
             cfg['data_root'] = args.data_root
-        policy = args.split_policy or (None if eadro or cfg['app'] == re2ob.APP else 'chronological')
+        policy = args.split_policy or (None if args.window_cache or eadro or cfg['app'] == re2ob.APP else 'chronological')
         preprocess(cfg, args.cache, args.limit_per_group, args.max_templates,
                    args.hawkes_backend, args.window_cache, policy, args.test_ratio)
         return
