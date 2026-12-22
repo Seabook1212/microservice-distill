@@ -25,7 +25,8 @@ def validate(cache):
     run_temporal = strategy == RUN_TEMPORAL_SPLIT
     event_level = strategy == event_split.STRATEGY
     if event_level:
-        audit = event_split.audit_events(run_rows, meta['event_assignments'], meta['services'])
+        audit = event_split.audit_events(run_rows, meta['event_assignments'], meta['services'],
+                                         meta['config'].get('event_ratio', event_split.EQUAL))
         assert audit == meta['split_audit'], 'Event audit changed'
     if window_random or run_temporal or event_level or strategy == RE2OB_SPLIT:
         assert window_identity(rows) == meta['source_windows'], 'Window manifest changed'

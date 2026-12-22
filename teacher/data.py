@@ -487,9 +487,9 @@ def event_windows(runs, services, cfg, limit):
     if limit < 0:
         raise ValueError('Window limit must be nonnegative')
     adapter = TTAdapter if cfg['app'] == 'TT' else SNAdapter
-    segments, assignments = event_split.segments_for_events(runs, cfg, adapter.fault_service)
+    segments, assignments = event_split.segments_for_events(runs, cfg, adapter.fault_service, services)
     windows, dropped = plan_windows(runs, segments, services, cfg, limit)
-    audit = event_split.audit_events(windows, assignments, services)
+    audit = event_split.audit_events(windows, assignments, services, cfg.get('event_ratio', event_split.EQUAL))
     return windows, segments, dropped, assignments, audit
 
 
@@ -545,7 +545,8 @@ def preprocess(cfg, out, limit=0, eadro_window_cache=None, split_policy=None):
         limit = source_meta['smoke_limit_per_group']
         cfg['split_strategy'] = MATCHED_WINDOW_POLICIES[source_policy]
         if source_policy == event_split.POLICY:
-            cfg.update(event_fold=source_meta['config']['event_fold'], seed=source_meta['config']['seed'])
+            cfg.update(event_fold=source_meta['config']['event_fold'], seed=source_meta['config']['seed'],
+                       event_ratio=source_meta['config'].get('event_ratio', event_split.EQUAL))
         source_rows = json.loads((source / 'manifest.json').read_text())
     out = Path(out); out.mkdir(parents=True,exist_ok=True)
     if (out/'manifest.json').exists():

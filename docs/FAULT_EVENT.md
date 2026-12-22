@@ -1,8 +1,27 @@
 # Fault-event evaluation on TrainTicket and SocialNetwork
 
-The experiment asks whether a model can identify a known root service during a new fault injection of a different type. Each service has exactly one CPU load, one network delay and one network loss injection. This supports three disjoint partitions with all known roots represented. A conventional 70/10/20 allocation would leave some services out of validation or test.
+Each root service has exactly one CPU load, one network delay and one network loss injection. Both protocols expose training to all three fault types and all root services. Each tested service and fault-type combination is unique to its injection. Measuring performance on a second occurrence of the same combination would require additional independent injections.
 
-## Split design
+## 7:1:2 by event with five test folds
+
+Keep two training fault types for every validation or test service. For example, if payment delay is in test, payment CPU load and payment packet loss are both in training. Other services provide training examples of delay. Validation and test use distinct subsets of roots within a fold.
+
+1. Shuffle the root services with the configured seed. Within each group of five roots, permute the three fault types together and deal the ordered injections cyclically across five test folds. This balances type counts and keeps the three events of a service in distinct test folds.
+2. For a given fold, select validation roots from those outside its test set, preferring mapped roots. Assign one event per selected root. Cover all three types, giving extra validation slots to types with fewer test cases. Use all remaining events for training. The audit checks all three fault types have localization labels in every split.
+3. Rotate a contiguous 20% test interval through each known normal run. Use the following 10% for validation, wrapping to the beginning in fold 5. Train on the remainder. Keep only windows fully inside their assigned interval or injection. As in the three-fold protocol, refit preprocessing and models per fold.
+
+The target ratio applies to whole injections and normal-run duration. Rounding and boundary windows affect realized counts. With seed 42 the raw exports produce the following counts.
+
+| Dataset | Folds | Train / validation / test events | Test windows | Mapped positive test windows |
+| --- | --- | --- | ---: | ---: |
+| TT | 1–4 | 57 / 8 / 16 | 12,661–12,664 | 9,440 |
+| TT | 5 | 56 / 8 / 17 | 13,255 | 10,030 |
+| SN | 1–4 | 25 / 4 / 7 | 1,602–1,605 | 660–770 |
+| SN | 5 | 24 / 4 / 8 | 1,718 | 880 |
+
+Only a subset of roots fits into each validation or test set. Across the five test folds, all 81 TT events and 36 SN events appear once. SN includes three unmapped `nginx-thrift` events for detection only. Use the same training settings for all folds and reserve test scores for reporting.
+
+## Original 1:1:1 allocation with three test folds
 
 1. Group by the injection ID (run and record index). In each fault run, shuffle the three services and three fault types separately using seed 42. Assign each pair to train, validation or test by adding its two zero-based positions and the fold offset modulo three. Each partition has one example of every service and one of every fault type per run.
 2. Rotate all roles over folds 1, 2 and 3. Each injection appears in test exactly once across the three runs of the experiment. For example, a service can have CPU in training, delay in validation and loss in test in fold 1. Fold 2 then tests delay and fold 3 tests CPU.
@@ -28,7 +47,14 @@ Run from the repository root with the project's existing baseline dependencies a
 DEVICE=cuda EPOCHS=2 LIMIT_PER_GROUP=6 bash scripts/compare_fault_event.sh sn
 ```
 
-Run all three folds for the main comparison.
+Use the five-fold protocol for more training data per service.
+
+```bash
+DEVICE=cuda EVENT_RATIO=7:1:2 FOLDS="1 2 3 4 5" bash scripts/compare_fault_event.sh sn
+DEVICE=cuda EVENT_RATIO=7:1:2 FOLDS="1 2 3 4 5" bash scripts/compare_fault_event.sh tt
+```
+
+Omit `EVENT_RATIO` to reproduce the original three-fold protocol.
 
 ```bash
 DEVICE=cuda FOLDS="1 2 3" bash scripts/compare_fault_event.sh sn
@@ -37,7 +63,7 @@ DEVICE=cuda FOLDS="1 2 3" bash scripts/compare_fault_event.sh tt
 
 Defaults are fold 1, seed 42, 20 epochs and batch size 16. Set `DATA_ROOT` for a different raw dataset directory or `PYTHON_BIN` for a different Python executable. The script accepts `DEVICE`, `EPOCHS` (at least two), `BATCH_SIZE` and `MIN_VALIDATION_F1`. To reuse a completed preparation for one fold, set `PREPARED_DIR` to its `fold-N` directory containing `cache/`, `modalities/` and `graphs/`. Match `FOLDS=N` and `LIMIT_PER_GROUP` to that preparation. Use a clean invocation without a limit for reported experiments.
 
-The canonical preprocessing options are `teacher.cli preprocess --protocol eadro --split-policy fault-event --event-fold N`. Eadro inherits the assignment via `--window-cache`. Each fold trains new weights and selects thresholds on validation F1. All test evaluations use the saved threshold and checkpoint.
+The canonical preprocessing options are `teacher.cli preprocess --protocol eadro --split-policy fault-event --event-ratio 7:1:2 --event-fold N`. Eadro inherits the assignment via `--window-cache`. Prepared caches must match the chosen ratio. Each fold trains new weights and selects thresholds on validation F1. All test evaluations use the saved threshold and checkpoint.
 
 | Models | Inputs and selection |
 | --- | --- |
@@ -53,7 +79,8 @@ Teacher, both Students, Eadro and MODIFy maximize gated MRR among checkpoints wi
 
 Each invocation creates `artifacts/<app>-fault-event.<id>/`. Keep TT and SN separate.
 
-- `comparison.csv` records one row per model and fold. `summary.csv` gives unweighted means and sample standard deviations across the folds in this invocation. These describe variation across held-out events with a fixed seed. A three-fold run checks that every event was tested exactly once.
+- `comparison.csv` records one row per model and fold. `summary.csv` gives unweighted means and sample standard deviations across the folds in this invocation. These describe variation across held-out events with a fixed seed. A full rotation checks that every event was tested exactly once.
+- `fault_summary.csv` averages per-event metrics by model and fault type and includes an `all` row. Each injection has equal weight. Unmapped injections only contribute to detection. Use this table to compare complete rotations when folds have different sizes. Generate it for an existing three-fold run with `python -m scripts.fault_event_report summary <run-directory>`, which also regenerates the two aggregate CSV files.
 - `fold-N/events.csv` and `split.json` give event assignments, class counts, coverage and the source window digest. `fold-N/event_results.csv` records whether each injection triggered any alert and the fractions or mean scores over its windows.
 - Compare detection F1 and average precision over all test windows. Report event recall separately. An event is detected if any of its positive windows triggers an alert. Raw localization metrics use all mapped positive windows. Gated Top-K and MRR use the same denominator and score missed alerts as zero. OrEdge has empty ranking fields.
 - Compare distilled and supervised Students within the same fold before averaging their differences. Inspect results by service and fault type in the event file. Overlapping windows from one injection are correlated.

@@ -6,7 +6,7 @@ import pytest
 
 from scripts.fault_event_report import DETECTION, MODELS, RANKING, event_results, summary, write_csv
 from teacher.data import event_windows, matched_windows, protocol_config, window_identity
-from teacher.event_split import FAULTS, POLICY, SPLITS, audit_events
+from teacher.event_split import EQUAL, FAULTS, HOLDOUT, POLICY, SPLITS, audit_events
 
 
 def data(app='TT'):
@@ -53,6 +53,46 @@ def test_balanced_event_rotation_and_held_out_combinations(app):
     assert test_windows == Counter((r['run'], r['end']) for r in rows)
 
 
+@pytest.mark.parametrize('app,n_runs,expected', [('TT', 9, (57, 8, 16)), ('SN', 4, (25, 4, 7))])
+def test_five_fold_event_coverage(app, n_runs, expected):
+    runs, services = [data(app)[1]], []
+    for i in range(n_runs):
+        run = data(app)[0]
+        run['name'] = f'r{i}'
+        names = [f'service-{i}-{k}' for k in range(3)]
+        if app == 'SN' and i == 0:
+            names[-1] = 'nginx-thrift'
+        services.extend(n for n in names if n != 'nginx-thrift')
+        for j, record in enumerate(run['meta']['faults']):
+            record['name'] = names[j // 3]
+        runs.append(run)
+    tested = Counter()
+    normal_tests = []
+    for fold in range(1, 6):
+        cfg = protocol_config(dict(app=app, seed=42, event_fold=fold, event_ratio=HOLDOUT), 'eadro')
+        windows, segments, _, events, audit = event_windows(runs, services, cfg, 0)
+        assert events == event_windows(runs[::-1], services, cfg, 0)[3]
+        train, val, test = expected
+        assert audit['event_counts'] == dict(train=train - (fold == 5), val=val, test=test + (fold == 5))
+        assert audit['mapped_roots']['train'] == len(services)
+        assert all(set(audit['mapped_events_by_type'][s]) == set(FAULTS) for s in SPLITS)
+        for k, event in events.items():
+            if event['split'] != 'train':
+                assert set(audit['training_types_by_root'][event['service']]) == set(FAULTS) - {event['fault']}
+            if event['split'] == 'test':
+                tested[k] += 1
+        assert not audit['test_windows_overlapping_train']
+        normal_tests.extend((lo, hi) for s, lo, hi in segments['n'] if s == 'test')
+        rows = [r for group in windows.values() for r in group]
+        source = dict(services=services, source_windows=window_identity(rows), split_policy=POLICY,
+                      smoke_limit_per_group=0, event_assignments=events)
+        assert matched_windows(runs, services, cfg, source, rows)[:2] == (windows, segments)
+        with pytest.raises(ValueError, match='Unequal'):
+            audit_events(windows, events, services, EQUAL)
+    assert tested == Counter(events.keys())
+    assert normal_tests == [(start, start + 40) for start in range(500, 700, 40)]
+
+
 def test_event_smoke_keeps_all_events_and_rejects_leakage():
     cfg = protocol_config(dict(app='TT'), 'eadro')
     services = ['a', 'b', 'c']
@@ -97,22 +137,35 @@ def test_comparison_checks_predictions_and_leaves_oredge_ranking_blank():
         event_results('teacher', rows, predictions[::-1], meta)
 
 
-def test_three_fold_summary_and_duplicate_test_event(tmp_path):
-    for fold in range(1, 4):
+@pytest.mark.parametrize('ratio,folds', [(EQUAL, 3), (HOLDOUT, 5)])
+def test_fold_summary_and_duplicate_test_event(tmp_path, ratio, folds):
+    for fold in range(1, folds + 1):
         root = tmp_path / f'fold-{fold}'
         root.mkdir()
-        write_csv(root / 'events.csv', [dict(event_id=i, split=SPLITS[(i + fold) % 3]) for i in range(3)])
+        write_csv(root / 'events.csv', [dict(event_id=i, split='test' if i == fold else 'train')
+                                        for i in range(1, folds + 1)])
+        write_csv(root / 'event_results.csv', [
+            dict(model=name, event_id=fold, fault='cpu_load', detected=fold > 1,
+                 window_recall=.5, gated_top1=None if name == 'oredge' else int(fold > 1),
+                 gated_mrr=None if name == 'oredge' else .5)
+            for name in MODELS])
         metrics = dict.fromkeys(DETECTION + ('forward_seconds', 'train_seconds', 'test_seconds'), fold / 10)
         write_csv(root / 'comparison.csv', [
-            dict(model=name, **metrics, **dict.fromkeys(RANKING, None if name == 'oredge' else fold / 10))
+            dict(model=name, event_ratio=ratio, **metrics, **dict.fromkeys(RANKING, None if name == 'oredge' else fold / 10))
             for name in MODELS])
+        if fold == 3:
+            summary(tmp_path)
     summary(tmp_path)
     with (tmp_path / 'summary.csv').open() as stream:
         results = {r['model']: r for r in csv.DictReader(stream)}
-    assert results['teacher']['test_events'] == '3'
-    assert float(results['teacher']['gated_top1_mean']) == pytest.approx(.2)
-    assert float(results['teacher']['gated_top1_std']) == pytest.approx(.1)
+    assert results['teacher']['test_events'] == str(folds)
+    assert float(results['teacher']['gated_top1_mean']) == pytest.approx((folds + 1) / 20)
+    assert float(results['teacher']['gated_top1_std']) == pytest.approx(.1 if folds == 3 else .025 ** .5)
     assert results['oredge']['gated_top1_mean'] == ''
+    with (tmp_path / 'fault_summary.csv').open() as stream:
+        results = {r['model']: r for r in csv.DictReader(stream) if r['fault'] == 'cpu_load'}
+    assert float(results['teacher']['gated_top1']) == pytest.approx(1 - 1 / folds)
+    assert results['oredge']['gated_mrr'] == ''
     (tmp_path / 'fold-3/events.csv').write_bytes((tmp_path / 'fold-1/events.csv').read_bytes())
     with pytest.raises(ValueError, match='multiple folds'):
         summary(tmp_path)

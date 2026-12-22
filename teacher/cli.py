@@ -9,6 +9,7 @@ import numpy as np
 import torch
 from torch_geometric.loader import DataLoader
 
+from . import event_split
 from .data import preprocess, WindowDataset, dump, protocol_config
 from .edge_gru import EDGE_SEQUENCE_FEATURES
 from .model import GRAPH_ENCODERS, TEMPORAL_ENCODERS, Teacher, loss_fn
@@ -219,8 +220,10 @@ def main():
     p.add_argument('--re2ob-smoke-groups', type=int, help='Limit RE2-OB to this many service/fault groups')
     p.add_argument('--split-policy', choices=['upstream-random', 'fault-event'],
                    help='TT/SN Eadro windows with shuffled windows or whole fault events')
-    p.add_argument('--event-fold', choices=(1, 2, 3), type=int,
-                   help='Rotate train, validation and test event groups (default 1)')
+    p.add_argument('--event-ratio', choices=tuple(event_split.FOLDS),
+                   help='Train/validation/test injection allocation (default 1:1:1)')
+    p.add_argument('--event-fold', type=int,
+                   help='Test fold, 1-3 for 1:1:1 or 1-5 for 7:1:2 (default 1)')
     p.add_argument('--log-features', choices=['levels', 'drain_hawkes'], help='Log features for preprocessing')
     p.add_argument('--kpi-normalization', choices=KPI_NORMALIZATIONS, help='KPI scaling for preprocessing')
     p.add_argument('--eadro-window-cache', help='Match the windows of an existing Eadro comparison cache')
@@ -236,8 +239,12 @@ def main():
     p.add_argument('--edge-gru-hidden', type=int, help='Training only: GATv2 edge GRU width (0 disables it)')
     p.add_argument('--seed', type=int, help='Training seed only, independent of the cached split')
     args=p.parse_args()
-    if args.event_fold is not None and (args.command != 'preprocess' or args.split_policy != 'fault-event'):
-        p.error('--event-fold requires preprocess --split-policy fault-event')
+    if args.event_fold is not None or args.event_ratio is not None:
+        if args.command != 'preprocess' or args.split_policy != 'fault-event':
+            p.error('--event-fold and --event-ratio require preprocess --split-policy fault-event')
+        max_fold = event_split.FOLDS[args.event_ratio or event_split.EQUAL]
+        if args.event_fold is not None and not 1 <= args.event_fold <= max_fold:
+            p.error('Invalid --event-fold for this --event-ratio')
     if args.edge_sequences and args.command != 'preprocess':
         p.error('--edge-sequences is a preprocessing option')
     if (args.edge_gru_hidden is not None or args.seed is not None) and args.command != 'train':
@@ -252,6 +259,8 @@ def main():
     cfg=json.loads(Path(args.config).read_text()) if args.config else None
     if args.data_root:cfg['data_root']=args.data_root
     if args.command == 'preprocess':
+        if args.event_ratio is not None:
+            cfg['event_ratio'] = args.event_ratio
         if args.event_fold is not None:
             cfg['event_fold'] = args.event_fold
         if args.edge_sequences:

@@ -109,14 +109,18 @@ To compare against a completed Eadro `upstream-random` experiment, set `PROTOCOL
 
 ### Fault-event comparison on TT and SN
 
-Use the [three-fold fault-event protocol](docs/FAULT_EVENT.md) to compare all eight models on held-out injections. Each fold assigns one injection per root service to each split before windowing. A single run can contribute separate injections to different splits.
+Use the [fault-event protocols](docs/FAULT_EVENT.md) to compare all eight models on held-out injections. A single collection run can contribute separate injections to different splits. The 7:1:2 option keeps at least two training injections per service and tests each injection once across five folds. The original three-fold option uses one injection per service in each split.
 
 ```bash
+DEVICE=cuda EVENT_RATIO=7:1:2 FOLDS="1 2 3 4 5" bash scripts/compare_fault_event.sh sn
+DEVICE=cuda EVENT_RATIO=7:1:2 FOLDS="1 2 3 4 5" bash scripts/compare_fault_event.sh tt
+
+# Original 1:1:1 allocation
 DEVICE=cuda FOLDS="1 2 3" bash scripts/compare_fault_event.sh sn
 DEVICE=cuda FOLDS="1 2 3" bash scripts/compare_fault_event.sh tt
 ```
 
-Omit `FOLDS` to run only fold 1. Each invocation writes a new directory under `artifacts/` with per-fold results in `comparison.csv` and fold averages in `summary.csv`.
+Omit `FOLDS` to run only fold 1. Each invocation writes a new directory under `artifacts/` with per-fold results in `comparison.csv`, fold averages in `summary.csv` and event averages by fault type in `fault_summary.csv`.
 
 ### Within-run temporal comparison
 

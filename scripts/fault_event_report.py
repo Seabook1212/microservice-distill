@@ -2,13 +2,13 @@
 import csv
 import json
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 from statistics import mean, stdev
 
 from art.data import PrefixGraphs
 from teacher.data import dump, window_identity
-from teacher.event_split import POLICY, STRATEGY, audit_events
+from teacher.event_split import EQUAL, FOLDS, POLICY, STRATEGY, audit_events
 
 MODELS = {'teacher': 'teacher', 'student-supervised': 'students/supervised',
           'student-distilled': 'students/lcr', 'eadro': 'eadro', 'modify': 'modify',
@@ -28,12 +28,13 @@ def write_csv(path, rows):
         writer.writerows(rows)
 
 
-def check(root, prepared, app, fold, limit):
+def check(root, prepared, app, fold, limit, ratio=EQUAL):
     cache = prepared / 'cache'
     meta = read(cache / 'metadata.json')
     cfg = meta['config']
     if (cfg['app'] != app.upper() or cfg.get('split_strategy') != STRATEGY
-            or cfg['event_fold'] != fold or meta['smoke_limit_per_group'] != limit
+            or cfg['event_fold'] != fold or cfg.get('event_ratio', EQUAL) != ratio
+            or meta['smoke_limit_per_group'] != limit
             or cfg['kpi_normalization'] != 'service-zscore' or cfg['log_features'] != 'levels'):
         raise ValueError('Expected the requested fault-event fold, feature settings and window limit')
     rows = read(cache / 'manifest.json')
@@ -41,7 +42,7 @@ def check(root, prepared, app, fold, limit):
     other = read(inputs / 'metadata.json')
     digest = window_identity(rows)
     if (other['split_policy'] != POLICY or other['services'] != meta['services']
-            or other['config']['event_fold'] != fold
+            or other['config']['event_fold'] != fold or other['config'].get('event_ratio', EQUAL) != ratio
             or other['event_assignments'] != meta['event_assignments']
             or other['source_windows'] != digest or meta['source_windows'] != digest
             or window_identity(read(inputs / 'manifest.json')) != digest
@@ -51,11 +52,11 @@ def check(root, prepared, app, fold, limit):
     for row in rows:
         groups[row['run']].append(row)
     events = meta['event_assignments']
-    audit = audit_events(groups, events, meta['services'])
+    audit = audit_events(groups, events, meta['services'], ratio)
     counts = audit['windows_per_event']
     write_csv(root / 'events.csv', [dict(event_id=k, **e, windows=counts[k],
                                          mapped=e['service'] in meta['services']) for k, e in events.items()])
-    dump(root / 'split.json', dict(app=app, fold=fold, split_seed=cfg['seed'], prepared=str(prepared),
+    dump(root / 'split.json', dict(app=app, fold=fold, event_ratio=ratio, split_seed=cfg['seed'], prepared=str(prepared),
                                    source_windows=digest, smoke_limit_per_group=limit, audit=audit,
                                    splits=read(cache / 'audit.json')['summary']))
     return meta, [r for r in rows if r['split'] == 'test']
@@ -84,8 +85,8 @@ def event_results(model, rows, predictions, meta):
     return result
 
 
-def collect(root, prepared, app, fold, limit):
-    meta, test = check(root, prepared, app, fold, limit)
+def collect(root, prepared, app, fold, limit, ratio=EQUAL):
+    meta, test = check(root, prepared, app, fold, limit, ratio)
     expected = dict(source_windows=meta['source_windows'], windows=len(test),
                     positive=sum(r['y'] for r in test), smoke_limit_per_group=limit,
                     independent_events=len({e for r in test for e in r['event_ids']}))
@@ -105,7 +106,7 @@ def collect(root, prepared, app, fold, limit):
         if sum(e['detected'] for e in events) != report['detected_events']:
             raise ValueError(f'Event recall mismatch for {name}')
         epoch = report['epoch'] if 'epoch' in report else report['checkpoint_epoch'] + 1
-        results.append(dict(app=app, fold=fold, model=name, selected_epoch=epoch, **expected,
+        results.append(dict(app=app, fold=fold, event_ratio=ratio, model=name, selected_epoch=epoch, **expected,
                             localization_denominator=report.get('localization_denominator'),
                             threshold=report['threshold'], detected_events=report['detected_events'],
                             **{k: report[k] for k in DETECTION},
@@ -117,8 +118,23 @@ def collect(root, prepared, app, fold, limit):
     write_csv(root / 'comparison.csv', results)
 
 
+def summarize_faults(out, groups, ratio):
+    """Give each injection one vote, including when test folds have different sizes."""
+    results = []
+    for (model, fault), events in sorted(groups.items()):
+        valid = [r for r in events if r['gated_top1']]
+        results.append(dict(model=model, event_ratio=ratio, fault=fault, events=len(events),
+                            event_recall=mean(r['detected'] == 'True' for r in events),
+                            mean_window_recall=mean(float(r['window_recall']) for r in events),
+                            localization_events=len(valid) if model != 'oredge' else None,
+                            gated_top1=mean(float(r['gated_top1']) for r in valid) if valid else None,
+                            gated_mrr=mean(float(r['gated_mrr']) for r in valid) if valid else None))
+    write_csv(out / 'fault_summary.csv', results)
+
+
 def summary(out):
     rows, tested, catalog = [], set(), None
+    groups = defaultdict(list)
     folds = sorted(out.glob('fold-*'))
     if not folds:
         raise ValueError('No completed folds')
@@ -138,12 +154,24 @@ def summary(out):
         if current & tested:
             raise ValueError('Fault event tested in multiple folds')
         tested.update(current)
-    if len(folds) == 3 and tested != catalog:
-        raise ValueError('Incomplete three-fold test coverage')
+        with (root / 'event_results.csv').open() as stream:
+            details = list(csv.DictReader(stream))
+        expected = Counter((m, event) for m in MODELS for event in current)
+        if Counter((r['model'], r['event_id']) for r in details) != expected:
+            raise ValueError(f'Expected one result per test event per model in {root}')
+        for row in details:
+            groups[row['model'], row['fault']].append(row)
+            groups[row['model'], 'all'].append(row)
+    ratios = {r.get('event_ratio', EQUAL) for r in rows}
+    if len(ratios) != 1:
+        raise ValueError('Mixed event ratios across folds')
+    ratio = ratios.pop()
+    if len(folds) > FOLDS[ratio] or (len(folds) == FOLDS[ratio] and tested != catalog):
+        raise ValueError('Incomplete or inconsistent test coverage across folds')
     aggregated = []
     for name in MODELS:
         group = [r for r in rows if r['model'] == name]
-        entry = dict(model=name, folds=len(group), test_events=len(tested))
+        entry = dict(model=name, event_ratio=ratio, folds=len(group), test_events=len(tested))
         for metric in DETECTION + RANKING + ('forward_seconds', 'train_seconds', 'test_seconds'):
             values = [float(r[metric]) for r in group if r[metric]]
             entry[metric + '_mean'] = mean(values) if values else None
@@ -151,7 +179,8 @@ def summary(out):
         aggregated.append(entry)
     write_csv(out / 'comparison.csv', rows)
     write_csv(out / 'summary.csv', aggregated)
-    print(f'Fold results in {out}/comparison.csv and aggregate metrics in {out}/summary.csv')
+    summarize_faults(out, groups, ratio)
+    print(f'Results in {out}/comparison.csv, {out}/summary.csv and {out}/fault_summary.csv')
 
 
 if __name__ == '__main__':
@@ -159,5 +188,5 @@ if __name__ == '__main__':
     if action == 'summary':
         summary(Path(directory))
     else:
-        prepared, app, fold, limit = args
-        {'check': check, 'collect': collect}[action](Path(directory), Path(prepared), app, int(fold), int(limit))
+        prepared, app, fold, limit, *ratio = args
+        {'check': check, 'collect': collect}[action](Path(directory), Path(prepared), app, int(fold), int(limit), *ratio)
