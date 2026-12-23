@@ -132,6 +132,17 @@ Run the [five-way localization ablation](docs/FAULT_EVENT.md#local-and-graph-fea
 .venv/bin/python -m scripts.compare_local_graph re2ob --device cuda
 ```
 
+### Teacher fusion comparison
+
+The [second-stage experiment](docs/FAULT_EVENT.md#teacher-fusion-comparison) re-evaluates D and E from the matching A–E run and trains three gated concatenation variants on the same windows. The last command compares all five designs using validation scores, with equal weight for each application.
+
+```bash
+.venv/bin/python -m scripts.compare_local_graph sn --stage fusion --device cuda
+.venv/bin/python -m scripts.compare_local_graph tt --stage fusion --device cuda
+.venv/bin/python -m scripts.compare_local_graph re2ob --stage fusion --device cuda
+.venv/bin/python -m scripts.fusion_report
+```
+
 ### Within-run temporal comparison
 
 ```bash

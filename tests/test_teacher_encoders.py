@@ -3,7 +3,7 @@ import torch
 from torch_geometric.data import Batch, Data
 
 from teacher.graph_encoders import dense_nodes, shortest_hops
-from teacher.model import Teacher, loss_fn
+from teacher.model import LOCALIZATION_MODES, Teacher, loss_fn
 from teacher.temporal import MambaSL, TemporalTransformer
 
 
@@ -135,7 +135,7 @@ def test_temporal_padding_values_do_not_affect_readout(encoder):
     torch.testing.assert_close(expected[0], encoder(x[:1, :3])[0])
 
 
-@pytest.mark.parametrize('mode', ['graph', 'local', 'concat', 'gated'])
+@pytest.mark.parametrize('mode', LOCALIZATION_MODES)
 @pytest.mark.parametrize('context', [False, True])
 def test_localization_readout_and_gradients(mode, context, tmp_path):
     torch.manual_seed(8)
@@ -168,9 +168,20 @@ def test_localization_readout_and_gradients(mode, context, tmp_path):
     elif mode == 'concat':
         expected = torch.cat([local, graph], dim=1)
     else:
-        gate = out['local_gate']
-        assert gate.shape == (5, 16) and ((gate > 0) & (gate < 1)).all()
-        expected = gate * local + (1 - gate) * graph
+        gate, other = out['local_gate'], out['graph_gate']
+        for g in (gate, other):
+            assert g.shape == (5, 16) and ((g > 0) & (g < 1)).all()
+        if mode in ('gated', 'complementary'):
+            torch.testing.assert_close(other, 1 - gate)
+        else:
+            assert not torch.allclose(other, 1 - gate)
+            assert not torch.allclose(other, gate)
+        if mode == 'gated':
+            expected = gate * local + (1 - gate) * graph
+        elif mode == 'residual':
+            expected = torch.cat([(1 + gate) * local, (1 + other) * graph], dim=1)
+        else:
+            expected = torch.cat([gate * local, other * graph], dim=1)
     torch.testing.assert_close(out['h_localization'], expected)
     for i, sample in enumerate(samples):
         selected = batch.batch == i
@@ -187,8 +198,10 @@ def test_localization_readout_and_gradients(mode, context, tmp_path):
     assert count == 1 and torch.isfinite(total)
     loc.backward(retain_graph=True)
     assert any(p.grad is not None and p.grad.abs().sum() > 0 for p in model.gats.parameters()) == (mode != 'local')
-    if mode == 'gated':
+    if mode in ('gated', 'complementary', 'independent', 'residual'):
         assert all(p.grad is not None and p.grad.abs().sum() > 0 for p in model.local_gate.parameters())
+    if mode in ('independent', 'residual'):
+        assert all(p.grad is not None and p.grad.abs().sum() > 0 for p in model.graph_gate.parameters())
     model.zero_grad()
     total.backward()
     assert any(p.grad is not None and p.grad.abs().sum() > 0 for p in model.gats.parameters())
@@ -198,6 +211,18 @@ def test_localization_readout_and_gradients(mode, context, tmp_path):
     restored = Teacher(**config, localization_mode=mode).eval()
     restored.load_state_dict(torch.load(path, weights_only=True))
     torch.testing.assert_close(restored(batch)['localization_logits'], model(batch)['localization_logits'])
+
+
+def test_fusion_controls_share_initial_parameters():
+    models = {}
+    for mode in ('concat', 'complementary', 'independent', 'residual'):
+        torch.manual_seed(42)
+        models[mode] = Teacher(34, 9, context_localization=True, localization_mode=mode)
+    reference = models['independent'].state_dict()
+    assert models['residual'].state_dict().keys() == reference.keys()
+    for model in models.values():
+        for key, value in model.state_dict().items():
+            torch.testing.assert_close(value, reference[key])
 
 
 def test_reject_unknown_localization_mode():

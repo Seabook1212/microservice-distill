@@ -141,9 +141,10 @@ def test_gate_diagnostics_follow_the_labeled_root_even_when_missed():
     meta = dict(services=['a', 'b'], event_assignments={'r:0': dict(service='b')})
     rows = [dict(run='r', end=i, y=1, target=1, event_ids=['r:0']) for i in (1, 2)]
     preds = [dict(window_id=f'r:{i}.000', y=1, target=1, alert=i == 1, ranking=['a', 'b'],
-                  local_gate={'a': .1, 'b': .4 * i}) for i in (1, 2)]
-    event = event_results('E-gated', rows, preds, meta)[0]
+                  local_gate={'a': .1, 'b': .4 * i}, graph_gate={'a': .2, 'b': .2 * i}) for i in (1, 2)]
+    event = event_results('F3-residual', rows, preds, meta)[0]
     assert event['root_local_gate'] == pytest.approx(.6)
+    assert event['root_graph_gate'] == pytest.approx(.3)
     assert event['top1'] == 0 and event['top5'] == 1
     assert event['gated_top5'] == .5 and event['gated_mrr'] == .25
 

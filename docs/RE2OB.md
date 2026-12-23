@@ -75,6 +75,8 @@ Each service and fault-type pair has three recorded cases. The test repetition d
 
 The runner checks the cached pre- and post-injection intervals, service order, case assignments and window labels. It stores this single split under `fold-1/` in `artifacts/re2ob-local-graph.<id>/`. The fold standard deviations in `summary.csv` are empty. Use `comparison.csv` for the five models and `fault_summary.csv` for event averages over CPU, memory, disk, socket, delay and loss cases. The full split has five test cases per fault type. To resume an interrupted training run, repeat the command with `--resume artifacts/re2ob-local-graph.<id>`.
 
+The [second-stage fusion comparison](FAULT_EVENT.md#teacher-fusion-comparison) uses this same split. Run `.venv/bin/python -m scripts.compare_local_graph re2ob --stage fusion --device cuda` to re-evaluate D and E and train F1, F2 and F3.
+
 ## Labels and splits
 
 - Split the three complete repetitions of each service/fault pair across

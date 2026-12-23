@@ -117,6 +117,7 @@ def check(root, prepared, app, fold, limit, ratio=EQUAL, *, teacher_only=False):
 def event_results(model, rows, predictions, meta):
     by_event = defaultdict(list)
     root_gates = defaultdict(list)
+    graph_gates = defaultdict(list)
     for row, pred in zip(rows, predictions, strict=True):
         if (pred['window_id'] != f"{row['run']}:{row['end']:.3f}" or pred['y'] != row['y']
                 or (model != 'oredge' and pred['target'] != row['target'])):
@@ -129,6 +130,8 @@ def event_results(model, rows, predictions, meta):
             rank = pred['ranking'].index(root) + 1
             if 'local_gate' in pred:
                 root_gates[row['event_ids'][0]].append(pred['local_gate'][root])
+            if 'graph_gate' in pred:
+                graph_gates[row['event_ids'][0]].append(pred['graph_gate'][root])
         by_event[row['event_ids'][0]].append((pred['alert'], rank))
     result = []
     for key, items in by_event.items():
@@ -139,6 +142,7 @@ def event_results(model, rows, predictions, meta):
                            top1=mean(r == 1 for _, r in items) if mapped else None,
                            top5=mean(r <= 5 for _, r in items) if mapped else None,
                            root_local_gate=mean(root_gates[key]) if root_gates[key] else None,
+                           root_graph_gate=mean(graph_gates[key]) if graph_gates[key] else None,
                            gated_top1=mean(a and r == 1 for a, r in items) if mapped else None,
                            gated_top5=mean(a and r <= 5 for a, r in items) if mapped else None,
                            gated_mrr=mean(a / r for a, r in items) if mapped else None))
@@ -188,7 +192,7 @@ def summarize_faults(out, groups, ratio):
     for (model, fault), events in sorted(groups.items()):
         valid = [r for r in events if r['gated_top1']]
         averages = {}
-        for metric in ('top1', 'top5', 'gated_top1', 'gated_top5', 'gated_mrr', 'root_local_gate'):
+        for metric in ('top1', 'top5', 'gated_top1', 'gated_top5', 'gated_mrr', 'root_local_gate', 'root_graph_gate'):
             values = [float(r[metric]) for r in valid if r.get(metric)]
             averages[metric] = mean(values) if values else None
         results.append(dict(model=model, event_ratio=ratio, fault=fault, events=len(events),
@@ -239,7 +243,8 @@ def summary(out, models=MODELS):
     for name in models:
         group = [r for r in rows if r['model'] == name]
         entry = dict(model=name, event_ratio=ratio, folds=len(group), test_events=len(tested))
-        validation = ('validation_f1', 'validation_gated_mrr') if 'validation_f1' in group[0] else ()
+        validation = tuple(k for k in ('validation_f1', 'validation_gated_mrr', 'validation_gated_top1')
+                           if k in group[0])
         for metric in validation + DETECTION + RANKING + ('forward_seconds', 'train_seconds', 'test_seconds'):
             values = [float(r[metric]) for r in group if r[metric]]
             entry[metric + '_mean'] = mean(values) if values else None

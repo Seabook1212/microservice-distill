@@ -9,11 +9,18 @@ from .temporal import MambaSL, TemporalTransformer
 
 TEMPORAL_ENCODERS = ('gru', 'mambasl', 'transformer')
 GRAPH_ENCODERS = ('gatv2', 'gdt', 'dune', 'dsnn')
-LOCALIZATION_MODES = ('graph', 'local', 'concat', 'gated')
+DUAL_GATE_MODES = ('independent', 'residual')
+GATED_MODES = ('gated', 'complementary', *DUAL_GATE_MODES)
+LOCALIZATION_MODES = ('graph', 'local', 'concat', *GATED_MODES)
 
 
 def window_context(h, membership):
     return torch.cat([global_mean_pool(h, membership), global_max_pool(h, membership)], dim=-1)
+
+
+def channel_gate(hidden):
+    return nn.Sequential(nn.Linear(2 * hidden, hidden // 2), nn.ReLU(),
+                         nn.Linear(hidden // 2, hidden), nn.Sigmoid())
 
 
 class Teacher(nn.Module):
@@ -60,13 +67,13 @@ class Teacher(nn.Module):
         localization_dim = 3 * hidden if context_localization else hidden
         self.localization=nn.Sequential(nn.Linear(localization_dim,hidden//2),nn.ReLU(),nn.Linear(hidden//2,1))
         # Preserve baseline initialization and the subsequent dropout stream.
-        if localization_mode in ('concat', 'gated'):
-            with torch.random.fork_rng(devices=[]):
-                if localization_mode == 'concat':
-                    self.localization[0] = nn.Linear(2 * localization_dim, hidden // 2)
-                else:
-                    self.local_gate = nn.Sequential(nn.Linear(2 * hidden, hidden // 2), nn.ReLU(),
-                                                    nn.Linear(hidden // 2, hidden), nn.Sigmoid())
+        with torch.random.fork_rng(devices=[]):
+            if localization_mode in ('concat', 'complementary', *DUAL_GATE_MODES):
+                self.localization[0] = nn.Linear(2 * localization_dim, hidden // 2)
+            if localization_mode in GATED_MODES:
+                self.local_gate = channel_gate(hidden)
+            if localization_mode in DUAL_GATE_MODES:
+                self.graph_gate = channel_gate(hidden)
         self.edge_gru = None
         if edge_gru_hidden:
             # Initialize the entire baseline first. Preserve its weights and the
@@ -110,13 +117,21 @@ class Teacher(nn.Module):
             h = self.graph(h, batch)
         pooled = window_context(h, batch.batch)
         features = h
+        gates = {}
         if self.localization_mode == 'local':
             features = local
         elif self.localization_mode == 'concat':
             features = torch.cat([local, h], dim=-1)
-        elif self.localization_mode == 'gated':
-            gate = self.local_gate(torch.cat([local, h], dim=-1))
-            features = gate * local + (1 - gate) * h
+        elif self.localization_mode in GATED_MODES:
+            pair = torch.cat([local, h], dim=-1)
+            local_gate = self.local_gate(pair)
+            graph_gate = self.graph_gate(pair) if self.localization_mode in DUAL_GATE_MODES else 1 - local_gate
+            # Diagnostics always report sigmoid values, before the F3 residual.
+            gates = dict(local_gate=local_gate, graph_gate=graph_gate)
+            if self.localization_mode == 'residual':
+                local_gate, graph_gate = 1 + local_gate, 1 + graph_gate
+            left, right = local_gate * local, graph_gate * h
+            features = left + right if self.localization_mode == 'gated' else torch.cat([left, right], dim=-1)
 
         # In local mode even the ranking context must be independent of edges.
         localization_input = features
@@ -128,8 +143,7 @@ class Teacher(nn.Module):
                       localization_logits=self.localization(localization_input).flatten(),
                       node_to_window=batch.batch, service_id=batch.service_id,
                       window_ids=batch.window_id, original_edge_index=batch.original_edge_index)
-        if self.localization_mode == 'gated':
-            output['local_gate'] = gate
+        output.update(gates)
         return output
 
 

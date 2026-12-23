@@ -17,6 +17,8 @@ from teacher.event_split import EQUAL, HOLDOUT
 
 MODELS = {name: name for name in ('A-student', 'B-graph', 'C-local', 'D-concat', 'E-gated')}
 BASELINES = {'A-student': 'students/supervised', 'B-graph': 'teacher'}
+FUSION_BASELINES = ('D-concat', 'E-gated')
+FUSION_MODELS = {name: name for name in (*FUSION_BASELINES, 'F1-complementary', 'F2-independent', 'F3-residual')}
 
 
 def input_paths(path, app, fold):
@@ -24,6 +26,39 @@ def input_paths(path, app, fold):
         return path, path / 'teacher-cache'
     prepared = path / f'fold-{fold}'
     return prepared, prepared / 'cache'
+
+
+def fusion_source(args):
+    """Find an A–E experiment without inspecting its test scores."""
+    paths = (sorted(Path('artifacts').glob(f'{args.app}-local-graph.*')) if args.source == 'auto'
+             else [Path(args.source)])
+    options = []
+    for path in paths:
+        if not (path / 'settings.json').is_file():
+            continue
+        prev = read(path / 'settings.json')
+        keys = ['app', 'limit_per_group']
+        if not args.retrain_de:
+            keys.extend(['epochs', 'batch_size', 'min_validation_f1'])
+        if (prev.get('stage', 'original') != 'original'
+                or any(prev.get(k) != getattr(args, k) for k in keys)
+                or prev.get('re2ob_smoke_groups', 0) != args.re2ob_smoke_groups
+                or not set(args.folds).issubset(prev['folds'])):
+            continue
+        for fold in args.folds:
+            root = path / f'fold-{fold}'
+            if not (root / 'split.json').is_file():
+                break
+            if not args.retrain_de and not all(
+                    (root / model / file).is_file() for model in FUSION_BASELINES
+                    for file in ('model/best.pt', 'model/history.json', 'train.seconds')):
+                break
+        else:
+            options.append(path)
+    if len(options) != 1:
+        raise ValueError(f'Found {options}. Choose --source artifacts/{args.app}-local-graph.<id> '
+                         'for matching D/E checkpoints, --retrain-de to reuse only caches, or --source fresh.')
+    return options[0]
 
 
 def source_dir(args):
@@ -83,7 +118,7 @@ def verify_model(path, mode, meta, args):
     if (state['metadata'] != meta or len(history) != args.epochs or not model['context_localization']
             or cfg.get('lambda_loc', 1.) != 1. or cfg.get('lr', .001) != .001
             or model['hidden'] != 64 or cfg['seed'] != 42 or cfg['min_validation_f1'] != args.min_validation_f1):
-        raise ValueError(f'Incompatible model settings in {path}. Use --retrain-ab for new baselines.')
+        raise ValueError(f'Incompatible model settings in {path}')
     if mode == 'student':
         audit = read(path / 'model/training_audit.json')
         if audit['teacher_used'] or state['teacher_checkpoint'] or model['output_dim'] != 64:
@@ -101,7 +136,17 @@ def run_fold(out, source, fold, args):
     root.mkdir(exist_ok=bool(args.resume))
     is_ob = args.app == 're2ob'
     ratio = EQUAL if is_ob else HOLDOUT
-    prepared, cache = input_paths(source or out, args.app, fold)
+    fusion = args.stage == 'fusion'
+    models = FUSION_MODELS if fusion else MODELS
+    if fusion and source:
+        prior = source / f'fold-{fold}'
+        split = read(prior / 'split.json')
+        prepared = Path(split['prepared'])
+        cache = prepared / ('teacher-cache' if is_ob else 'cache')
+        if read(cache / 'metadata.json')['source_windows'] != split['source_windows']:
+            raise ValueError(f'Window manifest differs from {prior}')
+    else:
+        prepared, cache = input_paths(source or out, args.app, fold)
     config = f'configs/{args.app}.json'
     if not source and not (cache / 'metadata.json').exists():
         raw = ['--data-root', args.data_root] if args.data_root else []
@@ -118,29 +163,35 @@ def run_fold(out, source, fold, args):
             or cfg['slice_seconds'] != 1 or cfg['stride_seconds'] != 1):
         raise ValueError('Expected bidirectional seed 42 event windows with 10 one-second slices and unit stride')
     nodes = prepared / 'students/nodes'
-    if not (nodes / 'metadata.json').exists():
-        nodes = root / 'nodes'
-        run_cli(root / 'nodes.log', 'student.cli', 'export-nodes', '--cache', cache, '--output', nodes)
-    exported = read(nodes / 'metadata.json')
-    if exported['source_metadata'] != meta or exported['source_manifest_sha256'] != manifest_hash(cache):
-        raise ValueError('Student node cache differs from the Teacher fold')
+    if not fusion:
+        if not (nodes / 'metadata.json').exists():
+            nodes = root / 'nodes'
+            run_cli(root / 'nodes.log', 'student.cli', 'export-nodes', '--cache', cache, '--output', nodes)
+        exported = read(nodes / 'metadata.json')
+        if exported['source_metadata'] != meta or exported['source_manifest_sha256'] != manifest_hash(cache):
+            raise ValueError('Student node cache differs from the Teacher fold')
 
     common = ['--device', args.device, '--batch-size', args.batch_size]
-    for name in MODELS:
+    for name in models:
         run = root / name
         run.mkdir(exist_ok=bool(args.resume))
         mode = name.split('-')[1]
         student = mode == 'student'
-        reuse = source is not None and not args.retrain_ab and name in BASELINES
-        trained = prepared / BASELINES[name] if reuse else run
+        trained = run
+        if source and fusion and not args.retrain_de and name in FUSION_BASELINES:
+            trained = prior / name
+        elif source and not fusion and not args.retrain_ab and name in BASELINES:
+            trained = prepared / BASELINES[name]
+        reuse = trained != run
         if args.resume and (run / 'test.seconds').is_file():
             print(f'Fold {fold} {name} already evaluated', flush=True)
             continue
         print(f'Fold {fold} {name} ({"reuse" if reuse else "train"})', flush=True)
         if reuse:
-            previous = read(trained / 'results/evaluation.json')
-            if previous['batch_size'] != args.batch_size or previous['source_windows'] != meta['source_windows']:
-                raise ValueError('Baseline batch size or manifest mismatch. Use --retrain-ab.')
+            if not fusion:
+                previous = read(trained / 'results/evaluation.json')
+                if previous['batch_size'] != args.batch_size or previous['source_windows'] != meta['source_windows']:
+                    raise ValueError('Baseline batch size or manifest mismatch. Use --retrain-ab.')
             seconds = float((trained / 'train.seconds').read_text().splitlines()[-1])
         else:
             train = ['--epochs', args.epochs, '--output', run / 'model', '--context-localization',
@@ -155,21 +206,27 @@ def run_fold(out, source, fold, args):
                                   '--edge-gru-hidden', 0, '--localization-mode', mode, *static)
         (run / 'train.seconds').write_text(str(seconds))
         val = verify_model(trained, mode, meta, args)
-        dump(run / 'selection.json', dict(validation_f1=val['f1'], validation_gated_mrr=val['gated_mrr'],
-                                          reused_checkpoint=reuse, checkpoint=str(trained / 'model/best.pt')))
+        selection = dict(validation_f1=val['f1'], validation_gated_mrr=val['gated_mrr'],
+                         reused_checkpoint=reuse, checkpoint=str(trained / 'model/best.pt'))
+        if fusion:
+            selection['validation_gated_top1'] = val['gated_top1']
+        dump(run / 'selection.json', selection)
         evaluate = (['student.cli', 'evaluate', '--nodes', nodes, *common] if student else
                     ['teacher.cli', 'evaluate', '--cache', cache, '--device', args.device])
         seconds = run_cli(run / 'test.log', *evaluate, '--checkpoint', trained / 'model/best.pt',
                           '--output', run / 'results')
         (run / 'test.seconds').write_text(str(seconds))
-    collect(root, prepared, args.app, fold, args.limit_per_group, ratio, models=MODELS, teacher_only=True)
+    collect(root, prepared, args.app, fold, args.limit_per_group, ratio, models=models, teacher_only=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('app', choices=['tt', 'sn', 're2ob'])
+    parser.add_argument('--stage', choices=['original', 'fusion'], default='original',
+                        help='Original A–E comparison or D/E/F1/F2/F3 fusion experiment')
     parser.add_argument('--source', default='auto', help='Previous comparison root, auto or fresh')
     parser.add_argument('--retrain-ab', action='store_true', help='Reuse caches but train A and B again')
+    parser.add_argument('--retrain-de', action='store_true', help='Fusion stage only. Train D and E again')
     parser.add_argument('--resume', type=Path, help='Continue a local/graph comparison with the same arguments')
     parser.add_argument('--folds', nargs='+', type=int, choices=range(1, 6), help='TT/SN only, default all five')
     parser.add_argument('--device', choices=['auto', 'cpu', 'cuda'], default='auto')
@@ -180,6 +237,9 @@ def main():
     parser.add_argument('--data-root', help='Raw dataset for --source fresh')
     parser.add_argument('--re2ob-smoke-groups', type=int, default=0, help='Limit RE2-OB service/fault pairs')
     args = parser.parse_args()
+    fusion = args.stage == 'fusion'
+    if (fusion and args.retrain_ab) or (not fusion and args.retrain_de):
+        parser.error('Use --retrain-ab for the original stage and --retrain-de for fusion')
     if args.app == 're2ob' and args.folds not in (None, [1]):
         parser.error('RE2-OB uses one fixed case-stratified split. Omit --folds.')
     if args.re2ob_smoke_groups < 0 or (args.app != 're2ob' and args.re2ob_smoke_groups):
@@ -191,9 +251,12 @@ def main():
         parser.error('--data-root requires --source fresh')
     if not 0 <= args.min_validation_f1 <= 1:
         parser.error('Expected a validation F1 floor in [0, 1]')
-    source = source_dir(args)
+    source = fusion_source(args) if fusion and args.source != 'fresh' else source_dir(args)
     Path('artifacts').mkdir(exist_ok=True)
     settings = {k: v for k, v in vars(args).items() if k != 'resume'}
+    if not fusion:  # Keep original A–E runs resumable.
+        settings.pop('stage')
+        settings.pop('retrain_de')
     if args.app != 're2ob':
         settings.pop('re2ob_smoke_groups')
     settings['prepared'] = str(source) if source else None
@@ -202,12 +265,13 @@ def main():
         if read(out / 'settings.json') != settings:
             parser.error('Resume requires the original arguments and source directory')
     else:
-        out = Path(tempfile.mkdtemp(prefix=f'{args.app}-local-graph.', dir='artifacts'))
+        label = 'fusion' if fusion else 'local-graph'
+        out = Path(tempfile.mkdtemp(prefix=f'{args.app}-{label}.', dir='artifacts'))
         dump(out / 'settings.json', settings)
     print(f'Local/graph comparison in {out}, inputs from {source or "raw telemetry"}', flush=True)
     for fold in args.folds:
         run_fold(out, source, fold, args)
-    summary(out, models=MODELS)
+    summary(out, models=FUSION_MODELS if fusion else MODELS)
 
 
 if __name__ == '__main__':

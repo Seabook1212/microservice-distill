@@ -1,0 +1,61 @@
+from types import SimpleNamespace
+
+import pytest
+
+from scripts.compare_local_graph import FUSION_BASELINES, FUSION_MODELS, fusion_source
+from scripts.fusion_report import FOLDS, validation_table
+from teacher.data import dump
+
+
+def test_fusion_sources_require_matching_de_unless_retraining(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    source = tmp_path / 'artifacts' / 'sn-local-graph.example'
+    root = source / 'fold-1'
+    root.mkdir(parents=True)
+    config = dict(app='sn', limit_per_group=0, epochs=20, batch_size=16, min_validation_f1=.995, folds=[1])
+    dump(source / 'settings.json', config)
+    dump(root / 'split.json', {})
+    args = SimpleNamespace(**config, source='auto', re2ob_smoke_groups=0, retrain_de=False)
+    with pytest.raises(ValueError, match='Choose --source'):
+        fusion_source(args)
+    args.retrain_de = True
+    assert fusion_source(args).resolve() == source
+    for name in FUSION_BASELINES:
+        (root / name / 'model').mkdir(parents=True)
+        for file in ('model/best.pt', 'model/history.json', 'train.seconds'):
+            (root / name / file).touch()
+    args.retrain_de = False
+    assert fusion_source(args).resolve() == source
+    args.epochs = 1
+    with pytest.raises(ValueError, match='Choose --source'):
+        fusion_source(args)
+
+
+def test_validation_screen_balances_apps_without_test_reports(tmp_path):
+    paths = []
+    for app, folds in FOLDS.items():
+        root = tmp_path / app
+        paths.append(root)
+        root.mkdir()
+        cfg = dict(stage='fusion', app=app, limit_per_group=0, epochs=20, batch_size=16,
+                   min_validation_f1=.995, folds=folds)
+        dump(root / 'settings.json', cfg)
+        for fold in folds:
+            for model in FUSION_MODELS:
+                output = root / f'fold-{fold}' / model
+                output.mkdir(parents=True)
+                score = .8 if model == 'D-concat' else (.6 if app == 're2ob' else .87)
+                dump(output / 'selection.json', dict(validation_gated_top1=score,
+                                                     validation_gated_mrr=.9, validation_f1=fold / 5))
+    _, rows = validation_table(paths)
+    assert rows[0]['model'] == 'D-concat'
+    assert rows[1]['macro_validation_gated_top1'] == pytest.approx(.78)
+    assert rows[1]['worst_app_validation_gated_top1'] == .6
+    assert rows[1]['tt_validation_f1_std'] > 0
+    assert rows[1]['re2ob_validation_f1_std'] is None
+    dump(root / 'settings.json', dict(cfg, epochs=1))
+    with pytest.raises(ValueError, match='must match'):
+        validation_table(paths)
+    dump(root / 'settings.json', dict(cfg, limit_per_group=4))
+    with pytest.raises(ValueError, match='Expected one full'):
+        validation_table(paths)

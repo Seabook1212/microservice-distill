@@ -104,6 +104,37 @@ Each command writes `artifacts/<app>-local-graph.<id>/`. Inspect `comparison.csv
 
 Compare B and C on raw Top-1 to assess ranking without the alert threshold. Compare D and E against both, accounting for their larger parameter counts. Also report gated Top-1 and MRR to include missed detections. Keep all folds and avoid selecting a winning model using test scores.
 
+## Teacher fusion comparison
+
+The second stage compares five localization heads on the same GRU + GATv2 Teacher. For each service, `L` is the GRU state and `G` is the final graph state. Brackets denote concatenation. Each gate is a separate 128 → 32 → 64 MLP over `[L, G]` with ReLU and sigmoid. Its weights are shared across services. Multiplication acts per channel.
+
+| Run | `--localization-mode` | Ranking features | Width with context | Extra parameters over D |
+| --- | --- | --- | ---: | ---: |
+| D-concat | `concat` | `[L, G]` | 384 | 0 |
+| E-gated | `gated` | `g*L + (1-g)*G` | 192 | 96 |
+| F1-complementary | `complementary` | `[g*L, (1-g)*G]` | 384 | 6,240 |
+| F2-independent | `independent` | `[gL*L, gG*G]` | 384 | 12,480 |
+| F3-residual | `residual` | `[(1+gL)*L, (1+gG)*G]` | 384 | 12,480 |
+
+F1 keeps both branches separate after complementary gating. F2 allows both branches to be suppressed or retained together. F3 scales each input by a factor from 1 to 2. F2 and F3 start with identical trainable weights at the same seed. Each head appends the mean and max of its ranking features within that window. Detection and the exported `h_teacher` still use G. End-to-end training can change detection through shared gradients.
+
+```bash
+.venv/bin/python -m scripts.compare_local_graph sn --stage fusion --device cuda
+.venv/bin/python -m scripts.compare_local_graph tt --stage fusion --device cuda
+.venv/bin/python -m scripts.compare_local_graph re2ob --stage fusion --device cuda
+.venv/bin/python -m scripts.fusion_report
+```
+
+The runner finds one matching `artifacts/<app>-local-graph.<id>` per application. Keep that directory and the original Teacher caches referenced by each `fold-N/split.json`. D and E use their earlier training times and checkpoints. All five run evaluation again. TT and SN use five 7:1:2 event folds and RE2-OB uses one fixed case split. Static edges remain enabled only for TT. Edge GRU stays off. Training uses seed 42, 20 epochs and batch size 16. Each epoch chooses the detection threshold by validation F1. Checkpoint selection maximizes validation gated MRR among epochs reaching F1 of 0.995, falling back to the best validation F1 if none qualify.
+
+- Specify `--source artifacts/tt-local-graph.<id>` for TT if multiple runs match. Add `--retrain-de` to train all five from the original cache. Use `--source fresh` to rebuild the cache from raw data and train all five.
+- Use `--folds 1` for a first TT or SN fold. To resume an interrupted run, repeat the command with `--resume artifacts/<app>-fusion.<id>`. Completed evaluations are skipped. Unfinished models restart training.
+- Inspect `artifacts/<app>-fusion.<id>/comparison.csv`, `summary.csv` and `fault_summary.csv`. The root gates average per-channel values over windows, then over mapped events, including missed alerts. F3 reports sigmoid values before adding 1. Gate magnitudes alone do not measure feature contributions.
+
+The cross-application report reads only settings and validation fields in `selection.json` from full runs. If discovery is ambiguous, pass three explicit directories to `scripts.fusion_report`. It writes `artifacts/fusion-validation.<id>/validation.csv` and `inputs.csv`. First average folds within each app, then give each app equal weight. The report sorts by mean validation gated Top-1, breaking ties with gated MRR and then F1. Review the weakest application and the fold standard deviations alongside the means. RE2-OB has no fold variance estimate.
+
+Use this comparison for exploratory design selection. The same TT/SN injection can appear in validation in one fold and in testing in another. Earlier experiments also used these test splits. For a confirmatory result, freeze the design before evaluating new held-out cases or use nested selection inside each outer training partition.
+
 ## Read the eight-model outputs
 
 Each invocation creates `artifacts/<app>-fault-event.<id>/`. Keep TT and SN separate.

@@ -40,13 +40,15 @@ def predict(model,loader,device, *, record_gate=False):
         start=time.perf_counter();o=model(batch)
         if device.type=='cuda':torch.cuda.synchronize(device)
         duration+=time.perf_counter()-start
-        gates = o['local_gate'].mean(-1).tolist() if record_gate and 'local_gate' in o else None
+        gates = {k: o[k].mean(-1).tolist() for k in ('local_gate', 'graph_gate') if record_gate and k in o}
         for i in range(batch.num_graphs):
             lo=int(batch.ptr[i]);hi=int(batch.ptr[i+1]);valid=torch.where(batch.candidate[lo:hi])[0]
             ordered=valid[torch.argsort(o['localization_logits'][lo+valid],descending=True,stable=True)]
             rows.append(dict(window_id=batch.window_id[i],y=int(batch.y[i]),target=int(batch.target[i]),probability=float(o['detection_logits'][i].sigmoid()),ranking=batch.service_id[lo+ordered].tolist()))
-            if gates is not None:
-                rows[-1]['local_gate'] = dict(zip(batch.service_id[lo:hi].tolist(), gates[lo:hi]))
+            if gates:
+                ids = batch.service_id[lo:hi].tolist()
+                for key, values in gates.items():
+                    rows[-1][key] = dict(zip(ids, values[lo:hi]))
     return rows,duration
 
 
@@ -213,8 +215,9 @@ def evaluate(args,device):
     report['false_positive_rate'] = report['false_positives'] / len(negatives) if negatives else None
     for row in rows:
         row['ranking']=[ds.meta['services'][i] for i in row['ranking']]
-        if 'local_gate' in row:
-            row['local_gate'] = {ds.meta['services'][i]: g for i, g in row['local_gate'].items()}
+        for key in ('local_gate', 'graph_gate'):
+            if key in row:
+                row[key] = {ds.meta['services'][i]: g for i, g in row[key].items()}
         row['alert']=row['probability']>=state['threshold'];row['top_k']=row['ranking'][:args.top_k] if row['alert'] else []
     out=Path(args.output);out.mkdir(parents=True,exist_ok=True);dump(out/'predictions.json',rows)
     report['test_seconds'] = time.perf_counter() - started
