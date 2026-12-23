@@ -122,6 +122,16 @@ DEVICE=cuda FOLDS="1 2 3" bash scripts/compare_fault_event.sh tt
 
 Omit `FOLDS` to run only fold 1. Each invocation writes a new directory under `artifacts/` with per-fold results in `comparison.csv`, fold averages in `summary.csv` and event averages by fault type in `fault_summary.csv`.
 
+### Local and graph features for localization
+
+Run the [five-way localization ablation](docs/FAULT_EVENT.md#local-and-graph-features-for-localization) on the TT/SN 7:1:2 folds or the [fixed RE2-OB case split](docs/RE2OB.md#local-and-graph-features-for-localization). By default each command discovers a matching experiment, re-evaluates its supervised Student and Teacher checkpoints and trains three alternative Teacher ranking heads end to end.
+
+```bash
+.venv/bin/python -m scripts.compare_local_graph sn --device cuda
+.venv/bin/python -m scripts.compare_local_graph tt --device cuda
+.venv/bin/python -m scripts.compare_local_graph re2ob --device cuda
+```
+
 ### Within-run temporal comparison
 
 ```bash

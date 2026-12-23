@@ -1,9 +1,52 @@
 import csv
 import json
 from collections import Counter
+from copy import deepcopy
+from types import SimpleNamespace
 
+import pytest
+
+from scripts.compare_local_graph import source_dir
+from scripts.fault_event_report import check, re2ob_events
 from teacher import re2ob
-from teacher.data import make_graph, node_feature_names, protocol_config, window_identity
+from teacher.data import dump, make_graph, node_feature_names, protocol_config, window_identity
+
+
+def test_local_graph_case_cache_and_event_audit(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    cfg = protocol_config(dict(app=re2ob.APP, seed=42, re2ob_smoke_groups=1,
+                               log_features='levels', kpi_normalization='service-zscore',
+                               window_seconds=10, slice_seconds=1, stride_seconds=1), 're2ob')
+    runs = [dict(name=f're2ob_checkoutservice_delay_{i}', inject=i * 500, split=split,
+                 meta=dict(start=i * 500 - 180, end=i * 500 + 180, faults=[dict(name='checkoutservice')]))
+            for i, split in enumerate(('train', 'val', 'test'), start=1)]
+    services = list(re2ob.SERVICES)
+    windows, cases, _ = re2ob.plan_windows(runs, services, cfg, 0)
+    rows = [r for block in windows.values() for r in block]
+    meta = dict(config=cfg, services=services, source_windows=window_identity(rows), smoke_limit_per_group=0)
+    cache = tmp_path / 'artifacts/re2ob-comparison.example/teacher-cache'
+    cache.mkdir(parents=True)
+    dump(cache / 'metadata.json', meta)
+    dump(cache / 'manifest.json', rows)
+    dump(cache / 'audit.json', dict(segments=cases, summary={}))
+    args = SimpleNamespace(app='re2ob', source='auto', folds=[1], limit_per_group=0, re2ob_smoke_groups=0)
+    with pytest.raises(ValueError, match='Choose --source'):
+        source_dir(args)
+    args.re2ob_smoke_groups = 1
+    source = source_dir(args)
+    assert source.resolve() == cache.parent
+    loaded, test, events = check(tmp_path, source, 're2ob', 1, 0, teacher_only=True)
+    assert loaded == meta and len(test) == 341 and sum(r['y'] for r in test) == 171
+    assert events['re2ob_checkoutservice_delay_3:0']['fault'] == 'delay'
+    assert len(events) == 3
+    with pytest.raises(ValueError, match='single fixed'):
+        check(tmp_path, source, 're2ob', 2, 0, teacher_only=True)
+    broken = deepcopy(cases)
+    broken[runs[-1]['name']][0] = ('train', 1320, 1499)
+    with pytest.raises(ValueError, match='case intervals'):
+        re2ob_events(meta, broken, rows)
+    with pytest.raises(ValueError, match='manifest differs'):
+        re2ob_events(meta, cases, rows[:-1])
 
 
 def test_case_balanced_splits_and_window_boundaries(tmp_path):

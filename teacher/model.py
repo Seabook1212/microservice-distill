@@ -9,12 +9,17 @@ from .temporal import MambaSL, TemporalTransformer
 
 TEMPORAL_ENCODERS = ('gru', 'mambasl', 'transformer')
 GRAPH_ENCODERS = ('gatv2', 'gdt', 'dune', 'dsnn')
+LOCALIZATION_MODES = ('graph', 'local', 'concat', 'gated')
+
+
+def window_context(h, membership):
+    return torch.cat([global_mean_pool(h, membership), global_max_pool(h, membership)], dim=-1)
 
 
 class Teacher(nn.Module):
     def __init__(self, node_dim, edge_dim, hidden=64, layers=2, heads=4, dropout=.1,
                  context_localization=False, temporal_encoder='gru', graph_encoder='gatv2',
-                 temporal_options=None, graph_options=None, edge_gru_hidden=0):
+                 temporal_options=None, graph_options=None, edge_gru_hidden=0, localization_mode='graph'):
         super().__init__()
         if temporal_encoder not in TEMPORAL_ENCODERS or graph_encoder not in GRAPH_ENCODERS:
             raise ValueError(f'Unknown Teacher encoders: {temporal_encoder}, {graph_encoder}')
@@ -23,6 +28,9 @@ class Teacher(nn.Module):
         if edge_gru_hidden and graph_encoder != 'gatv2':
             raise ValueError('Edge GRU requires graph_encoder=gatv2')
         self.temporal_encoder = temporal_encoder
+        if localization_mode not in LOCALIZATION_MODES:
+            raise ValueError(f'Unknown localization mode: {localization_mode}')
+        self.localization_mode = localization_mode
         self.graph_encoder = graph_encoder
         temporal_options = temporal_options or {}
         graph_options = graph_options or {}
@@ -51,6 +59,14 @@ class Teacher(nn.Module):
         self.context_localization = context_localization
         localization_dim = 3 * hidden if context_localization else hidden
         self.localization=nn.Sequential(nn.Linear(localization_dim,hidden//2),nn.ReLU(),nn.Linear(hidden//2,1))
+        # Preserve baseline initialization and the subsequent dropout stream.
+        if localization_mode in ('concat', 'gated'):
+            with torch.random.fork_rng(devices=[]):
+                if localization_mode == 'concat':
+                    self.localization[0] = nn.Linear(2 * localization_dim, hidden // 2)
+                else:
+                    self.local_gate = nn.Sequential(nn.Linear(2 * hidden, hidden // 2), nn.ReLU(),
+                                                    nn.Linear(hidden // 2, hidden), nn.Sigmoid())
         self.edge_gru = None
         if edge_gru_hidden:
             # Initialize the entire baseline first. Preserve its weights and the
@@ -92,9 +108,29 @@ class Teacher(nn.Module):
                 h=norm(h+F.dropout(F.elu(gat(h,batch.edge_index,edge_attr)),p=self.dropout,training=self.training))
         else:
             h = self.graph(h, batch)
-        pooled=torch.cat([global_mean_pool(h,batch.batch),global_max_pool(h,batch.batch)],-1)
-        localization_input = torch.cat([h, pooled[batch.batch]], dim=-1) if self.context_localization else h
-        return dict(h_local=local,h_teacher=h,detection_logits=self.detection(pooled).flatten(),localization_logits=self.localization(localization_input).flatten(),node_to_window=batch.batch,service_id=batch.service_id,window_ids=batch.window_id,original_edge_index=batch.original_edge_index)
+        pooled = window_context(h, batch.batch)
+        features = h
+        if self.localization_mode == 'local':
+            features = local
+        elif self.localization_mode == 'concat':
+            features = torch.cat([local, h], dim=-1)
+        elif self.localization_mode == 'gated':
+            gate = self.local_gate(torch.cat([local, h], dim=-1))
+            features = gate * local + (1 - gate) * h
+
+        # In local mode even the ranking context must be independent of edges.
+        localization_input = features
+        if self.context_localization:
+            context = pooled if self.localization_mode == 'graph' else window_context(features, batch.batch)
+            localization_input = torch.cat([features, context[batch.batch]], dim=-1)
+        output = dict(h_local=local, h_teacher=h, h_localization=features,
+                      detection_logits=self.detection(pooled).flatten(),
+                      localization_logits=self.localization(localization_input).flatten(),
+                      node_to_window=batch.batch, service_id=batch.service_id,
+                      window_ids=batch.window_id, original_edge_index=batch.original_edge_index)
+        if self.localization_mode == 'gated':
+            output['local_gate'] = gate
+        return output
 
 
 def loss_fn(output,batch,lambda_loc=1.):

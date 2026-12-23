@@ -137,6 +137,17 @@ def test_comparison_checks_predictions_and_leaves_oredge_ranking_blank():
         event_results('teacher', rows, predictions[::-1], meta)
 
 
+def test_gate_diagnostics_follow_the_labeled_root_even_when_missed():
+    meta = dict(services=['a', 'b'], event_assignments={'r:0': dict(service='b')})
+    rows = [dict(run='r', end=i, y=1, target=1, event_ids=['r:0']) for i in (1, 2)]
+    preds = [dict(window_id=f'r:{i}.000', y=1, target=1, alert=i == 1, ranking=['a', 'b'],
+                  local_gate={'a': .1, 'b': .4 * i}) for i in (1, 2)]
+    event = event_results('E-gated', rows, preds, meta)[0]
+    assert event['root_local_gate'] == pytest.approx(.6)
+    assert event['top1'] == 0 and event['top5'] == 1
+    assert event['gated_top5'] == .5 and event['gated_mrr'] == .25
+
+
 @pytest.mark.parametrize('ratio,folds', [(EQUAL, 3), (HOLDOUT, 5)])
 def test_fold_summary_and_duplicate_test_event(tmp_path, ratio, folds):
     for fold in range(1, folds + 1):
@@ -169,3 +180,23 @@ def test_fold_summary_and_duplicate_test_event(tmp_path, ratio, folds):
     (tmp_path / 'fold-3/events.csv').write_bytes((tmp_path / 'fold-1/events.csv').read_bytes())
     with pytest.raises(ValueError, match='multiple folds'):
         summary(tmp_path)
+
+
+def test_local_graph_discovery_filters_partial_smoke_and_legacy_runs(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from scripts.compare_local_graph import source_dir
+    from teacher.data import dump
+
+    monkeypatch.chdir(tmp_path)
+    args = SimpleNamespace(app='tt', source='auto', folds=[1, 5], limit_per_group=0)
+    for name, folds, limit, ratio in [('smoke', [1, 5], 6, HOLDOUT), ('old', [1, 5], 0, EQUAL),
+                                      ('partial', [1], 0, HOLDOUT), ('complete', [1, 5], 0, HOLDOUT)]:
+        for fold in folds:
+            cache = tmp_path / 'artifacts' / f'tt-fault-event.{name}' / f'fold-{fold}' / 'cache'
+            cache.mkdir(parents=True)
+            dump(cache / 'metadata.json', dict(config=dict(event_ratio=ratio), smoke_limit_per_group=limit))
+    assert source_dir(args).name == 'tt-fault-event.complete'
+    args.folds = [1]
+    with pytest.raises(ValueError, match='Choose --source'):
+        source_dir(args)

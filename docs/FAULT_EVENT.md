@@ -75,7 +75,36 @@ The canonical preprocessing options are `teacher.cli preprocess --protocol eadro
 
 Teacher, both Students, Eadro and MODIFy maximize gated MRR among checkpoints with validation F1 at least 0.995. If none qualify, they maximize validation F1. Keep this rule fixed across folds and avoid choosing hyperparameters or the best fold from test scores.
 
-## Read the outputs
+## Local and graph features for localization
+
+This experiment tests which representation should feed the service ranking head. A is the supervised Student. B through E all compute detection from the post-GATv2 mean and max. They share the baseline graph settings, including the TT dependency prior and disabled Edge GRU. Each model is trained end to end, so the ranking objective can change detection through shared parameters.
+
+| Run | Ranking features per service | Width including mean and max | Parameters on SN / TT |
+| --- | --- | ---: | ---: |
+| A-student | GRU followed by the Student MLP | 192 | 50,050 / 50,050 |
+| B-graph | Post-GATv2 state | 192 | 113,794 / 114,306 |
+| C-local | Pre-GATv2 GRU state | 192 | 113,794 / 114,306 |
+| D-concat | Concatenated GRU and GATv2 states | 384 | 119,938 / 120,450 |
+| E-gated | Per-channel mixture of GRU and GATv2 states | 192 | 120,034 / 120,546 |
+
+The ranking head appends the window mean and max of **its own** features. In C this keeps the ranking computation independent of edges at inference. Only detection trains its graph layers. In E a shared 128 → 32 → 64 MLP with ReLU and a final sigmoid predicts a gate per service and channel. The ranking features are `g * h_local + (1 - g) * h_teacher`. All four Teachers still export the post-graph `h_teacher` for distillation. Select a mode directly with `teacher.cli train --localization-mode graph|local|concat|gated` or set `model.localization_mode` in JSON. Evaluation restores the saved mode. Old checkpoints default to `graph`.
+
+Run from the repository root. The defaults match the previous 7:1:2 experiments with five folds, seed 42, 20 epochs, batch size 16, service-wise KPI scaling, level counts and the same validation F1 floor of 0.995. The runner searches for a unique matching `artifacts/<app>-fault-event.*` directory. It reads each fold's cache, supervised Student and Teacher runs directly. The other baselines may be incomplete.
+
+```bash
+.venv/bin/python -m scripts.compare_local_graph sn --device cuda
+.venv/bin/python -m scripts.compare_local_graph tt --device cuda
+```
+
+- Pass `--source artifacts/<app>-fault-event.<id>` to choose a previous comparison explicitly. Use the directory above `fold-1`.
+- Pass `--folds 1` for the first fold only. Use `--retrain-ab` to train all five models on the same cache. Use `--source fresh` to build the caches and train all five from raw exports. This also accepts `--data-root`.
+- To continue after a training interruption, repeat the original command with `--resume artifacts/<app>-local-graph.<id>`. Completed evaluations are skipped. An unfinished model restarts from epoch one.
+
+Each command writes `artifacts/<app>-local-graph.<id>/`. Inspect `comparison.csv` for checkpoint paths, validation and test metrics, parameter counts and timing. A and B reuse the original training times when their checkpoints are reused. All forward times cover the entire test set. Use `summary.csv` for fold means and sample standard deviations and `fault_summary.csv` for event-weighted comparisons by fault type. In E, `root_local_gate` averages the gate over channels of the labeled root and then over windows and mapped injections, including missed alerts. It describes mixing coefficients. It does not measure causal importance.
+
+Compare B and C on raw Top-1 to assess ranking without the alert threshold. Compare D and E against both, accounting for their larger parameter counts. Also report gated Top-1 and MRR to include missed detections. Keep all folds and avoid selecting a winning model using test scores.
+
+## Read the eight-model outputs
 
 Each invocation creates `artifacts/<app>-fault-event.<id>/`. Keep TT and SN separate.
 

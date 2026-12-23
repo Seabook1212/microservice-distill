@@ -12,7 +12,7 @@ from torch_geometric.loader import DataLoader
 from . import event_split
 from .data import preprocess, WindowDataset, dump, protocol_config
 from .edge_gru import EDGE_SEQUENCE_FEATURES
-from .model import GRAPH_ENCODERS, TEMPORAL_ENCODERS, Teacher, loss_fn
+from .model import GRAPH_ENCODERS, LOCALIZATION_MODES, TEMPORAL_ENCODERS, Teacher, loss_fn
 from .normalization import KPI_NORMALIZATIONS
 
 
@@ -32,7 +32,7 @@ def device_for(name):
 
 
 @torch.no_grad()
-def predict(model,loader,device):
+def predict(model,loader,device, *, record_gate=False):
     model.eval(); rows=[]; duration=0
     for batch in loader:
         batch=batch.to(device)
@@ -40,10 +40,13 @@ def predict(model,loader,device):
         start=time.perf_counter();o=model(batch)
         if device.type=='cuda':torch.cuda.synchronize(device)
         duration+=time.perf_counter()-start
+        gates = o['local_gate'].mean(-1).tolist() if record_gate and 'local_gate' in o else None
         for i in range(batch.num_graphs):
             lo=int(batch.ptr[i]);hi=int(batch.ptr[i+1]);valid=torch.where(batch.candidate[lo:hi])[0]
             ordered=valid[torch.argsort(o['localization_logits'][lo+valid],descending=True,stable=True)]
             rows.append(dict(window_id=batch.window_id[i],y=int(batch.y[i]),target=int(batch.target[i]),probability=float(o['detection_logits'][i].sigmoid()),ranking=batch.service_id[lo+ordered].tolist()))
+            if gates is not None:
+                rows[-1]['local_gate'] = dict(zip(batch.service_id[lo:hi].tolist(), gates[lo:hi]))
     return rows,duration
 
 
@@ -173,7 +176,8 @@ def evaluate(args,device):
     ds=WindowDataset(args.cache,args.split,static_topology)
     if ds.meta!=state['metadata']:raise ValueError('Checkpoint/cache metadata mismatch')
     model=Teacher(**state['model_config']).to(device);model.load_state_dict(state['model'])
-    rows,elapsed=predict(model,DataLoader(ds,batch_size=cfg.get('batch_size',16)),device);report=metrics(rows,state['threshold'])
+    rows,elapsed=predict(model,DataLoader(ds,batch_size=cfg.get('batch_size',16)),device,record_gate=True)
+    report=metrics(rows,state['threshold'])
     events = set()
     detected_events = set()
     for prediction, window in zip(rows, ds.rows, strict=True):
@@ -200,6 +204,7 @@ def evaluate(args,device):
         selected_validation_f1=state.get('validation', {}).get('f1'),
         selected_validation_gated_mrr=state.get('validation', {}).get('gated_mrr'),
         context_localization=state['model_config'].get('context_localization', False),
+        localization_mode=model.localization_mode,
         development_fold=ds.meta['config'].get('development_fold'),
         max_validation_fpr=state.get('calibration', {}).get('max_validation_fpr'),
     )
@@ -208,6 +213,8 @@ def evaluate(args,device):
     report['false_positive_rate'] = report['false_positives'] / len(negatives) if negatives else None
     for row in rows:
         row['ranking']=[ds.meta['services'][i] for i in row['ranking']]
+        if 'local_gate' in row:
+            row['local_gate'] = {ds.meta['services'][i]: g for i, g in row['local_gate'].items()}
         row['alert']=row['probability']>=state['threshold'];row['top_k']=row['ranking'][:args.top_k] if row['alert'] else []
     out=Path(args.output);out.mkdir(parents=True,exist_ok=True);dump(out/'predictions.json',rows)
     report['test_seconds'] = time.perf_counter() - started
@@ -233,12 +240,16 @@ def main():
     p.add_argument('--min-validation-f1', type=float, help='Prefer gated MRR among checkpoints meeting this F1 floor')
     p.add_argument('--batch-size', type=int, help='Override the training batch size')
     p.add_argument('--context-localization', action='store_true', help='Use graph context in per-service localization')
+    p.add_argument('--localization-mode', choices=LOCALIZATION_MODES,
+                   help='Teacher ranking features for training (default graph)')
     p.add_argument('--temporal-encoder', choices=TEMPORAL_ENCODERS, help='Override the Teacher temporal encoder for training')
     p.add_argument('--graph-encoder', choices=GRAPH_ENCODERS, help='Override the Teacher graph encoder for training')
     p.add_argument('--edge-sequences', action='store_true', help='Preprocess per-slice trace features for Edge GRU')
     p.add_argument('--edge-gru-hidden', type=int, help='Training only: GATv2 edge GRU width (0 disables it)')
     p.add_argument('--seed', type=int, help='Training seed only, independent of the cached split')
     args=p.parse_args()
+    if args.localization_mode is not None and args.command != 'train':
+        p.error('--localization-mode is a training option. Evaluation uses the checkpoint.')
     if args.event_fold is not None or args.event_ratio is not None:
         if args.command != 'preprocess' or args.split_policy != 'fault-event':
             p.error('--event-fold and --event-ratio require preprocess --split-policy fault-event')
@@ -296,6 +307,8 @@ def main():
             cfg['model']['graph_encoder'] = args.graph_encoder
         if args.context_localization:
             cfg['model']['context_localization'] = True
+        if args.localization_mode:
+            cfg['model']['localization_mode'] = args.localization_mode
         if args.static_topology:
             cfg['static_topology'] = True
         if args.min_validation_f1 is not None:

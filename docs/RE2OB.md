@@ -61,6 +61,20 @@ separately. Both default to zero, which uses the entire selected export.
   --checkpoint artifacts/re2ob-teacher/best.pt --output artifacts/re2ob-test --device cuda
 ```
 
+## Local and graph features for localization
+
+Run the [A–E ablation](FAULT_EVENT.md#local-and-graph-features-for-localization) on the same held-out repetitions as the six-model experiment.
+
+```bash
+.venv/bin/python -m scripts.compare_local_graph re2ob --device cuda
+```
+
+The default command looks for a single matching `artifacts/re2ob-comparison.*` directory with `teacher-cache/`, `teacher/` and `students/supervised/`. Pass `--source artifacts/re2ob-comparison.<id>` to disambiguate. The runner re-evaluates A (supervised Student) and B (original Teacher) and trains C (local), D (concatenated) and E (gated) with the same validation rule. Use `--retrain-ab` to train all five on the previous cache. Use `--source fresh` to rebuild from `configs/re2ob.json` with an optional `--data-root`. For a short smoke test add `--re2ob-smoke-groups 2 --limit-per-group 8 --epochs 1` to the fresh command.
+
+Each service and fault-type pair has three recorded cases. The test repetition differs from the training and validation repetitions. This tests repeat incidents of known combinations, while TT/SN hold out entire service and fault-type combinations. Keep the results separate.
+
+The runner checks the cached pre- and post-injection intervals, service order, case assignments and window labels. It stores this single split under `fold-1/` in `artifacts/re2ob-local-graph.<id>/`. The fold standard deviations in `summary.csv` are empty. Use `comparison.csv` for the five models and `fault_summary.csv` for event averages over CPU, memory, disk, socket, delay and loss cases. The full split has five test cases per fault type. To resume an interrupted training run, repeat the command with `--resume artifacts/re2ob-local-graph.<id>`.
+
 ## Labels and splits
 
 - Split the three complete repetitions of each service/fault pair across

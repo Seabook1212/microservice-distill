@@ -1,0 +1,214 @@
+"""Compare local and graph localization on TT/SN event folds or the RE2-OB case split."""
+import argparse
+import json
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import torch
+
+from scripts.fault_event_report import check, collect, read, summary
+from student.data import manifest_hash
+from teacher.data import dump
+from teacher import re2ob
+from teacher.event_split import EQUAL, HOLDOUT
+
+MODELS = {name: name for name in ('A-student', 'B-graph', 'C-local', 'D-concat', 'E-gated')}
+BASELINES = {'A-student': 'students/supervised', 'B-graph': 'teacher'}
+
+
+def input_paths(path, app, fold):
+    if app == 're2ob':
+        return path, path / 'teacher-cache'
+    prepared = path / f'fold-{fold}'
+    return prepared, prepared / 'cache'
+
+
+def source_dir(args):
+    if args.source == 'fresh':
+        return None
+    if args.source != 'auto':
+        return Path(args.source)
+    options = []
+    pattern = 're2ob-comparison.*' if args.app == 're2ob' else f'{args.app}-fault-event.*'
+    for path in sorted(Path('artifacts').glob(pattern)):
+        for fold in args.folds:
+            _, cache = input_paths(path, args.app, fold)
+            file = cache / 'metadata.json'
+            if not file.is_file():
+                break
+            meta = read(file)
+            cfg = meta['config']
+            if meta['smoke_limit_per_group'] != args.limit_per_group:
+                break
+            if args.app == 're2ob':
+                if (cfg.get('split_strategy') != re2ob.STRATEGY or
+                        cfg.get('re2ob_smoke_groups', 0) != args.re2ob_smoke_groups):
+                    break
+            elif cfg.get('event_ratio') != HOLDOUT:
+                break
+        else:
+            options.append(path)
+    if len(options) != 1:
+        raise ValueError(f'Found {options}. Choose --source <comparison directory> or --source fresh.')
+    return options[0]
+
+
+def run_cli(log, *args):
+    start = time.perf_counter()
+    cmd = [sys.executable, '-m', *map(str, args)]
+    with log.open('w') as stream:
+        with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as proc:
+            for line in proc.stdout:
+                stream.write(line)
+                stream.flush()
+                if line.startswith('{"epoch":'):
+                    entry = json.loads(line)
+                    val = entry['validation']
+                    print(f"Epoch {entry['epoch'] + 1}: validation F1 {val['f1']:.5f}, "
+                          f"gated MRR {val['gated_mrr']:.5f}", flush=True)
+                elif len(line) < 500 and not line.startswith('  '):
+                    print(line, end='', flush=True)
+        if proc.returncode:
+            raise RuntimeError(f'Command failed. See {log}')
+    return time.perf_counter() - start
+
+
+def verify_model(path, mode, meta, args):
+    state = torch.load(path / 'model/best.pt', map_location='cpu', weights_only=False)
+    cfg, model = state['config'], state['model_config']
+    history = read(path / 'model/history.json')
+    if (state['metadata'] != meta or len(history) != args.epochs or not model['context_localization']
+            or cfg.get('lambda_loc', 1.) != 1. or cfg.get('lr', .001) != .001
+            or model['hidden'] != 64 or cfg['seed'] != 42 or cfg['min_validation_f1'] != args.min_validation_f1):
+        raise ValueError(f'Incompatible model settings in {path}. Use --retrain-ab for new baselines.')
+    if mode == 'student':
+        audit = read(path / 'model/training_audit.json')
+        if audit['teacher_used'] or state['teacher_checkpoint'] or model['output_dim'] != 64:
+            raise ValueError('A requires the supervised Student')
+    elif (model.get('localization_mode', 'graph') != mode or cfg['batch_size'] != args.batch_size
+          or model.get('temporal_encoder', 'gru') != 'gru' or model.get('graph_encoder', 'gatv2') != 'gatv2'
+          or model.get('edge_gru_hidden', 0) or model['layers'] != 2 or model['heads'] != 4 or model['dropout'] != .1
+          or cfg.get('static_topology', False) != (args.app == 'tt')):
+        raise ValueError(f'Unexpected Teacher configuration in {path}')
+    return state['validation']
+
+
+def run_fold(out, source, fold, args):
+    root = out / f'fold-{fold}'
+    root.mkdir(exist_ok=bool(args.resume))
+    is_ob = args.app == 're2ob'
+    ratio = EQUAL if is_ob else HOLDOUT
+    prepared, cache = input_paths(source or out, args.app, fold)
+    config = f'configs/{args.app}.json'
+    if not source and not (cache / 'metadata.json').exists():
+        raw = ['--data-root', args.data_root] if args.data_root else []
+        split = (['--protocol', 're2ob', '--re2ob-smoke-groups', args.re2ob_smoke_groups] if is_ob else
+                 ['--protocol', 'eadro', '--split-policy', 'fault-event', '--event-fold', fold, '--event-ratio', ratio])
+        run_cli(root / 'preprocess.log', 'teacher.cli', 'preprocess', '--config', config,
+                '--cache', cache, *split, '--limit-per-group', args.limit_per_group,
+                '--log-features', 'levels', '--kpi-normalization', 'service-zscore', *raw)
+    meta, _, _ = check(root, prepared, args.app, fold, args.limit_per_group, ratio, teacher_only=True)
+    cfg = meta['config']
+    if is_ob and cfg.get('re2ob_smoke_groups', 0) != args.re2ob_smoke_groups:
+        raise ValueError('RE2-OB group limit differs from the requested experiment')
+    if (cfg['seed'] != 42 or not cfg['bidirectional'] or cfg['window_seconds'] != 10
+            or cfg['slice_seconds'] != 1 or cfg['stride_seconds'] != 1):
+        raise ValueError('Expected bidirectional seed 42 event windows with 10 one-second slices and unit stride')
+    nodes = prepared / 'students/nodes'
+    if not (nodes / 'metadata.json').exists():
+        nodes = root / 'nodes'
+        run_cli(root / 'nodes.log', 'student.cli', 'export-nodes', '--cache', cache, '--output', nodes)
+    exported = read(nodes / 'metadata.json')
+    if exported['source_metadata'] != meta or exported['source_manifest_sha256'] != manifest_hash(cache):
+        raise ValueError('Student node cache differs from the Teacher fold')
+
+    common = ['--device', args.device, '--batch-size', args.batch_size]
+    for name in MODELS:
+        run = root / name
+        run.mkdir(exist_ok=bool(args.resume))
+        mode = name.split('-')[1]
+        student = mode == 'student'
+        reuse = source is not None and not args.retrain_ab and name in BASELINES
+        trained = prepared / BASELINES[name] if reuse else run
+        if args.resume and (run / 'test.seconds').is_file():
+            print(f'Fold {fold} {name} already evaluated', flush=True)
+            continue
+        print(f'Fold {fold} {name} ({"reuse" if reuse else "train"})', flush=True)
+        if reuse:
+            previous = read(trained / 'results/evaluation.json')
+            if previous['batch_size'] != args.batch_size or previous['source_windows'] != meta['source_windows']:
+                raise ValueError('Baseline batch size or manifest mismatch. Use --retrain-ab.')
+            seconds = float((trained / 'train.seconds').read_text().splitlines()[-1])
+        else:
+            train = ['--epochs', args.epochs, '--output', run / 'model', '--context-localization',
+                     '--min-validation-f1', args.min_validation_f1, '--cache', cache, *common]
+            if student:
+                seconds = run_cli(run / 'train.log', 'student.cli', 'train', *train, '--nodes', nodes,
+                                  '--config', 'configs/student_supervised.json')
+            else:
+                static = ['--static-topology'] if args.app == 'tt' else []
+                seconds = run_cli(run / 'train.log', 'teacher.cli', 'train', *train, '--config', config,
+                                  '--temporal-encoder', 'gru', '--graph-encoder', 'gatv2', '--seed', 42,
+                                  '--edge-gru-hidden', 0, '--localization-mode', mode, *static)
+        (run / 'train.seconds').write_text(str(seconds))
+        val = verify_model(trained, mode, meta, args)
+        dump(run / 'selection.json', dict(validation_f1=val['f1'], validation_gated_mrr=val['gated_mrr'],
+                                          reused_checkpoint=reuse, checkpoint=str(trained / 'model/best.pt')))
+        evaluate = (['student.cli', 'evaluate', '--nodes', nodes, *common] if student else
+                    ['teacher.cli', 'evaluate', '--cache', cache, '--device', args.device])
+        seconds = run_cli(run / 'test.log', *evaluate, '--checkpoint', trained / 'model/best.pt',
+                          '--output', run / 'results')
+        (run / 'test.seconds').write_text(str(seconds))
+    collect(root, prepared, args.app, fold, args.limit_per_group, ratio, models=MODELS, teacher_only=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('app', choices=['tt', 'sn', 're2ob'])
+    parser.add_argument('--source', default='auto', help='Previous comparison root, auto or fresh')
+    parser.add_argument('--retrain-ab', action='store_true', help='Reuse caches but train A and B again')
+    parser.add_argument('--resume', type=Path, help='Continue a local/graph comparison with the same arguments')
+    parser.add_argument('--folds', nargs='+', type=int, choices=range(1, 6), help='TT/SN only, default all five')
+    parser.add_argument('--device', choices=['auto', 'cpu', 'cuda'], default='auto')
+    parser.add_argument('--epochs', type=int, default=20)
+    parser.add_argument('--batch-size', type=int, default=16)
+    parser.add_argument('--min-validation-f1', type=float, default=.995)
+    parser.add_argument('--limit-per-group', type=int, default=0)
+    parser.add_argument('--data-root', help='Raw dataset for --source fresh')
+    parser.add_argument('--re2ob-smoke-groups', type=int, default=0, help='Limit RE2-OB service/fault pairs')
+    args = parser.parse_args()
+    if args.app == 're2ob' and args.folds not in (None, [1]):
+        parser.error('RE2-OB uses one fixed case-stratified split. Omit --folds.')
+    if args.re2ob_smoke_groups < 0 or (args.app != 're2ob' and args.re2ob_smoke_groups):
+        parser.error('--re2ob-smoke-groups must be nonnegative and applies only to RE2-OB')
+    args.folds = args.folds or ([1] if args.app == 're2ob' else [1, 2, 3, 4, 5])
+    if len(set(args.folds)) != len(args.folds) or args.epochs < 1 or args.batch_size < 1 or args.limit_per_group < 0:
+        parser.error('Use distinct folds, positive epochs and batch size, and a nonnegative limit')
+    if args.data_root and args.source != 'fresh':
+        parser.error('--data-root requires --source fresh')
+    if not 0 <= args.min_validation_f1 <= 1:
+        parser.error('Expected a validation F1 floor in [0, 1]')
+    source = source_dir(args)
+    Path('artifacts').mkdir(exist_ok=True)
+    settings = {k: v for k, v in vars(args).items() if k != 'resume'}
+    if args.app != 're2ob':
+        settings.pop('re2ob_smoke_groups')
+    settings['prepared'] = str(source) if source else None
+    if args.resume:
+        out = args.resume
+        if read(out / 'settings.json') != settings:
+            parser.error('Resume requires the original arguments and source directory')
+    else:
+        out = Path(tempfile.mkdtemp(prefix=f'{args.app}-local-graph.', dir='artifacts'))
+        dump(out / 'settings.json', settings)
+    print(f'Local/graph comparison in {out}, inputs from {source or "raw telemetry"}', flush=True)
+    for fold in args.folds:
+        run_fold(out, source, fold, args)
+    summary(out, models=MODELS)
+
+
+if __name__ == '__main__':
+    main()

@@ -133,3 +133,73 @@ def test_temporal_padding_values_do_not_affect_readout(encoder):
     assert torch.isfinite(expected).all()
     assert (expected[2] == 0).all()
     torch.testing.assert_close(expected[0], encoder(x[:1, :3])[0])
+
+
+@pytest.mark.parametrize('mode', ['graph', 'local', 'concat', 'gated'])
+@pytest.mark.parametrize('context', [False, True])
+def test_localization_readout_and_gradients(mode, context, tmp_path):
+    torch.manual_seed(8)
+    samples = [window(3, [(0, 1), (2, 1), (1, 0)]), window(2, [], 9, 0, -1)]
+    batch = Batch.from_data_list(samples)
+    config = dict(node_dim=34, edge_dim=9, hidden=16, context_localization=context)
+    torch.manual_seed(42)
+    baseline = Teacher(**config).eval()
+    ref = baseline(batch)
+    rng = torch.get_rng_state()
+    torch.manual_seed(42)
+    model = Teacher(**config, localization_mode=mode).eval()
+    if mode == 'graph':
+        model.load_state_dict(baseline.state_dict(), strict=True)
+    out = model(batch)
+    assert torch.equal(rng, torch.get_rng_state())
+    for key in ('h_local', 'h_teacher', 'detection_logits'):
+        torch.testing.assert_close(out[key], ref[key])
+    local, graph = out['h_local'], out['h_teacher']
+    if mode == 'graph':
+        torch.testing.assert_close(out['localization_logits'], ref['localization_logits'])
+        expected = graph
+    elif mode == 'local':
+        expected = local
+        changed = batch.clone()
+        changed.edge_index, changed.edge_attr = batch.edge_index[:, :0], batch.edge_attr[:0]
+        changed_out = model(changed)
+        assert not torch.allclose(changed_out['h_teacher'], graph)
+        torch.testing.assert_close(changed_out['localization_logits'], out['localization_logits'])
+    elif mode == 'concat':
+        expected = torch.cat([local, graph], dim=1)
+    else:
+        gate = out['local_gate']
+        assert gate.shape == (5, 16) and ((gate > 0) & (gate < 1)).all()
+        expected = gate * local + (1 - gate) * graph
+    torch.testing.assert_close(out['h_localization'], expected)
+    for i, sample in enumerate(samples):
+        selected = batch.batch == i
+        features = expected[selected]
+        if context:
+            pooled = torch.cat([features.mean(0), features.amax(0)])
+            features = torch.cat([features, pooled.expand(len(features), -1)], dim=1)
+        logits = model.localization(features).flatten()
+        torch.testing.assert_close(out['localization_logits'][selected], logits)
+        single = model(Batch.from_data_list([sample]))
+        torch.testing.assert_close(single['localization_logits'], logits)
+
+    total, _, loc, count = loss_fn(out, batch)
+    assert count == 1 and torch.isfinite(total)
+    loc.backward(retain_graph=True)
+    assert any(p.grad is not None and p.grad.abs().sum() > 0 for p in model.gats.parameters()) == (mode != 'local')
+    if mode == 'gated':
+        assert all(p.grad is not None and p.grad.abs().sum() > 0 for p in model.local_gate.parameters())
+    model.zero_grad()
+    total.backward()
+    assert any(p.grad is not None and p.grad.abs().sum() > 0 for p in model.gats.parameters())
+    torch.optim.AdamW(model.parameters()).step()
+    path = tmp_path / 'model.pt'
+    torch.save(model.state_dict(), path)
+    restored = Teacher(**config, localization_mode=mode).eval()
+    restored.load_state_dict(torch.load(path, weights_only=True))
+    torch.testing.assert_close(restored(batch)['localization_logits'], model(batch)['localization_logits'])
+
+
+def test_reject_unknown_localization_mode():
+    with pytest.raises(ValueError, match='localization mode'):
+        Teacher(34, 9, localization_mode='unknown')

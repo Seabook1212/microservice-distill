@@ -1,4 +1,4 @@
-"""Validate shared inputs and collect the TT/SN fault-event comparison."""
+"""Validate shared inputs and collect event- and case-level comparisons."""
 import csv
 import json
 import sys
@@ -7,8 +7,10 @@ from pathlib import Path
 from statistics import mean, stdev
 
 from art.data import PrefixGraphs
+from teacher import re2ob
 from teacher.data import dump, window_identity
 from teacher.event_split import EQUAL, FOLDS, POLICY, STRATEGY, audit_events
+from teacher.window_splits import audit_split
 
 MODELS = {'teacher': 'teacher', 'student-supervised': 'students/supervised',
           'student-distilled': 'students/lcr', 'eadro': 'eadro', 'modify': 'modify',
@@ -28,42 +30,93 @@ def write_csv(path, rows):
         writer.writerows(rows)
 
 
-def check(root, prepared, app, fold, limit, ratio=EQUAL):
-    cache = prepared / 'cache'
+def re2ob_events(meta, cases, rows):
+    """Reconstruct case labels from the original cached interval audit without reading telemetry."""
+    cfg = meta['config']
+    services = meta['services']
+    if (cfg.get('protocol') != 're2ob' or cfg.get('split_strategy') != re2ob.STRATEGY
+            or cfg.get('re2ob_horizon_seconds', 180) != 180 or services != list(re2ob.SERVICES)):
+        raise ValueError('Expected the original RE2-OB service catalog and 180-second case protocol')
+    groups, events, runs = defaultdict(list), {}, []
+    for name, (before, after) in cases.items():
+        match = re2ob.CASE_NAME.fullmatch(name)
+        split, low, last = before
+        other, inject, high = after
+        if (not match or match[1] not in services or split != other or last != inject - 1
+                or not inject - 180 <= low <= last - cfg['window_seconds']
+                or not inject + cfg['window_seconds'] <= high <= inject + 180):
+            raise ValueError(f'Invalid RE2-OB case intervals or split for {name}')
+        service, fault, _ = match.groups()
+        groups[service, fault].append(split)
+        events[f'{name}:0'] = dict(service=service, fault=fault, split=split, start=inject, end=high)
+        runs.append(dict(name=name, split=split, inject=inject,
+                         meta=dict(start=low, end=high, faults=[dict(name=service)])))
+    if not groups or any(sorted(v) != ['test', 'train', 'val'] for v in groups.values()):
+        raise ValueError('Expected one RE2-OB repetition per service/fault pair per split')
+    if not cfg.get('re2ob_smoke_groups') and len(groups) != 30:
+        raise ValueError('Full RE2-OB comparison requires all 30 service/fault pairs')
+    runs.sort(key=lambda r: r['meta']['start'])
+    if any(a['meta']['end'] > b['meta']['start'] for a, b in zip(runs, runs[1:])):
+        raise ValueError('Overlapping RE2-OB case intervals')
+    windows, _, _ = re2ob.plan_windows(runs, services, cfg, meta['smoke_limit_per_group'])
+    if window_identity(r for block in windows.values() for r in block) != window_identity(rows):
+        raise ValueError('RE2-OB manifest differs from case intervals, split or roots')
+    audit = audit_split(windows, include_validation=True)
+    audit.update(windows_per_event=dict(Counter(e for r in rows for e in r['event_ids'])),
+                 cases_per_split=dict(Counter(r['split'] for r in runs)), service_fault_pairs=len(groups))
+    return events, audit
+
+
+def check(root, prepared, app, fold, limit, ratio=EQUAL, *, teacher_only=False):
+    is_ob = app == 're2ob'
+    cache = prepared / ('teacher-cache' if is_ob else 'cache')
     meta = read(cache / 'metadata.json')
     cfg = meta['config']
-    if (cfg['app'] != app.upper() or cfg.get('split_strategy') != STRATEGY
-            or cfg['event_fold'] != fold or cfg.get('event_ratio', EQUAL) != ratio
-            or meta['smoke_limit_per_group'] != limit
+    if (cfg['app'] != app.upper() or meta['smoke_limit_per_group'] != limit
             or cfg['kpi_normalization'] != 'service-zscore' or cfg['log_features'] != 'levels'):
-        raise ValueError('Expected the requested fault-event fold, feature settings and window limit')
+        raise ValueError('Expected the requested application, feature settings and window limit')
+    if is_ob:
+        if not teacher_only or fold != 1 or ratio != EQUAL:
+            raise ValueError('Use the single fixed RE2-OB case split for the localization ablation')
+    elif (cfg.get('split_strategy') != STRATEGY or cfg['event_fold'] != fold
+          or cfg.get('event_ratio', EQUAL) != ratio):
+        raise ValueError('Expected the requested fault-event fold and ratio')
     rows = read(cache / 'manifest.json')
-    inputs = prepared / 'modalities'
-    other = read(inputs / 'metadata.json')
     digest = window_identity(rows)
-    if (other['split_policy'] != POLICY or other['services'] != meta['services']
-            or other['config']['event_fold'] != fold or other['config'].get('event_ratio', EQUAL) != ratio
-            or other['event_assignments'] != meta['event_assignments']
-            or other['source_windows'] != digest or meta['source_windows'] != digest
-            or window_identity(read(inputs / 'manifest.json')) != digest
-            or PrefixGraphs(cache, prepared / 'graphs').meta['source_windows'] != digest):
-        raise ValueError('Mismatched Teacher, modality or forecast graph cache')
-    groups = defaultdict(list)
-    for row in rows:
-        groups[row['run']].append(row)
-    events = meta['event_assignments']
-    audit = audit_events(groups, events, meta['services'], ratio)
+    if digest != meta['source_windows']:
+        raise ValueError('Teacher manifest changed')
+    if not teacher_only:
+        inputs = prepared / 'modalities'
+        other = read(inputs / 'metadata.json')
+        if (other['split_policy'] != POLICY or other['services'] != meta['services']
+                or other['config']['event_fold'] != fold or other['config'].get('event_ratio', EQUAL) != ratio
+                or other['event_assignments'] != meta['event_assignments']
+                or other['source_windows'] != digest
+                or window_identity(read(inputs / 'manifest.json')) != digest
+                or PrefixGraphs(cache, prepared / 'graphs').meta['source_windows'] != digest):
+            raise ValueError('Mismatched Teacher, modality or forecast graph cache')
+    raw = read(cache / 'audit.json')
+    if is_ob:
+        events, audit = re2ob_events(meta, raw['segments'], rows)
+    else:
+        groups = defaultdict(list)
+        for row in rows:
+            groups[row['run']].append(row)
+        events = meta['event_assignments']
+        audit = audit_events(groups, events, meta['services'], ratio)
     counts = audit['windows_per_event']
     write_csv(root / 'events.csv', [dict(event_id=k, **e, windows=counts[k],
                                          mapped=e['service'] in meta['services']) for k, e in events.items()])
-    dump(root / 'split.json', dict(app=app, fold=fold, event_ratio=ratio, split_seed=cfg['seed'], prepared=str(prepared),
-                                   source_windows=digest, smoke_limit_per_group=limit, audit=audit,
-                                   splits=read(cache / 'audit.json')['summary']))
-    return meta, [r for r in rows if r['split'] == 'test']
+    dump(root / 'split.json', dict(app=app, fold=fold, event_ratio=ratio, split_seed=meta['config']['seed'],
+                                  split_policy=re2ob.POLICY if app == 're2ob' else POLICY, prepared=str(prepared),
+                                  source_windows=meta['source_windows'], smoke_limit_per_group=meta['smoke_limit_per_group'],
+                                  audit=audit, splits=raw['summary']))
+    return meta, [r for r in rows if r['split'] == 'test'], events
 
 
 def event_results(model, rows, predictions, meta):
     by_event = defaultdict(list)
+    root_gates = defaultdict(list)
     for row, pred in zip(rows, predictions, strict=True):
         if (pred['window_id'] != f"{row['run']}:{row['end']:.3f}" or pred['y'] != row['y']
                 or (model != 'oredge' and pred['target'] != row['target'])):
@@ -72,7 +125,10 @@ def event_results(model, rows, predictions, meta):
             continue
         rank = None
         if row['target'] >= 0 and model != 'oredge':
-            rank = pred['ranking'].index(meta['services'][row['target']]) + 1
+            root = meta['services'][row['target']]
+            rank = pred['ranking'].index(root) + 1
+            if 'local_gate' in pred:
+                root_gates[row['event_ids'][0]].append(pred['local_gate'][root])
         by_event[row['event_ids'][0]].append((pred['alert'], rank))
     result = []
     for key, items in by_event.items():
@@ -80,22 +136,28 @@ def event_results(model, rows, predictions, meta):
         result.append(dict(model=model, event_id=key, **meta['event_assignments'][key],
                            windows=len(items), detected=any(a for a, _ in items),
                            window_recall=mean(a for a, _ in items),
+                           top1=mean(r == 1 for _, r in items) if mapped else None,
+                           top5=mean(r <= 5 for _, r in items) if mapped else None,
+                           root_local_gate=mean(root_gates[key]) if root_gates[key] else None,
                            gated_top1=mean(a and r == 1 for a, r in items) if mapped else None,
+                           gated_top5=mean(a and r <= 5 for a, r in items) if mapped else None,
                            gated_mrr=mean(a / r for a, r in items) if mapped else None))
     return result
 
 
-def collect(root, prepared, app, fold, limit, ratio=EQUAL):
-    meta, test = check(root, prepared, app, fold, limit, ratio)
+def collect(root, prepared, app, fold, limit, ratio=EQUAL, *, models=MODELS, teacher_only=False):
+    meta, test, assignments = check(root, prepared, app, fold, limit, ratio, teacher_only=teacher_only)
+    # Reporting-only labels must not change cache or checkpoint metadata.
+    meta = dict(meta, event_assignments=assignments)
     expected = dict(source_windows=meta['source_windows'], windows=len(test),
                     positive=sum(r['y'] for r in test), smoke_limit_per_group=limit,
                     independent_events=len({e for r in test for e in r['event_ids']}))
     valid = sum(r['target'] >= 0 for r in test)
     results, details = [], []
-    for name, folder in MODELS.items():
+    for name, folder in models.items():
         run = root / folder
         report = read(run / 'results/evaluation.json')
-        if name == 'teacher':
+        if not results:
             expected.update(device=report['device'], batch_size=report['batch_size'])
         if any(report[k] != v for k, v in expected.items()):
             raise ValueError(f'Mismatched test windows or settings for {name}')
@@ -114,6 +176,8 @@ def collect(root, prepared, app, fold, limit, ratio=EQUAL):
                             parameters=report['parameters'], forward_seconds=report['forward_seconds'],
                             train_seconds=float((run / 'train.seconds').read_text().splitlines()[-1]),
                             test_seconds=float((run / 'test.seconds').read_text().splitlines()[-1])))
+        if teacher_only:
+            results[-1].update(read(run / 'selection.json'))
     write_csv(root / 'event_results.csv', details)
     write_csv(root / 'comparison.csv', results)
 
@@ -123,16 +187,19 @@ def summarize_faults(out, groups, ratio):
     results = []
     for (model, fault), events in sorted(groups.items()):
         valid = [r for r in events if r['gated_top1']]
+        averages = {}
+        for metric in ('top1', 'top5', 'gated_top1', 'gated_top5', 'gated_mrr', 'root_local_gate'):
+            values = [float(r[metric]) for r in valid if r.get(metric)]
+            averages[metric] = mean(values) if values else None
         results.append(dict(model=model, event_ratio=ratio, fault=fault, events=len(events),
                             event_recall=mean(r['detected'] == 'True' for r in events),
                             mean_window_recall=mean(float(r['window_recall']) for r in events),
                             localization_events=len(valid) if model != 'oredge' else None,
-                            gated_top1=mean(float(r['gated_top1']) for r in valid) if valid else None,
-                            gated_mrr=mean(float(r['gated_mrr']) for r in valid) if valid else None))
+                            **averages))
     write_csv(out / 'fault_summary.csv', results)
 
 
-def summary(out):
+def summary(out, models=MODELS):
     rows, tested, catalog = [], set(), None
     groups = defaultdict(list)
     folds = sorted(out.glob('fold-*'))
@@ -141,7 +208,7 @@ def summary(out):
     for root in folds:
         with (root / 'comparison.csv').open() as stream:
             results = list(csv.DictReader(stream))
-        if sorted(r['model'] for r in results) != sorted(MODELS):
+        if sorted(r['model'] for r in results) != sorted(models):
             raise ValueError('Expected one result per model in every fold')
         rows.extend(results)
         with (root / 'events.csv').open() as stream:
@@ -156,7 +223,7 @@ def summary(out):
         tested.update(current)
         with (root / 'event_results.csv').open() as stream:
             details = list(csv.DictReader(stream))
-        expected = Counter((m, event) for m in MODELS for event in current)
+        expected = Counter((m, event) for m in models for event in current)
         if Counter((r['model'], r['event_id']) for r in details) != expected:
             raise ValueError(f'Expected one result per test event per model in {root}')
         for row in details:
@@ -169,10 +236,11 @@ def summary(out):
     if len(folds) > FOLDS[ratio] or (len(folds) == FOLDS[ratio] and tested != catalog):
         raise ValueError('Incomplete or inconsistent test coverage across folds')
     aggregated = []
-    for name in MODELS:
+    for name in models:
         group = [r for r in rows if r['model'] == name]
         entry = dict(model=name, event_ratio=ratio, folds=len(group), test_events=len(tested))
-        for metric in DETECTION + RANKING + ('forward_seconds', 'train_seconds', 'test_seconds'):
+        validation = ('validation_f1', 'validation_gated_mrr') if 'validation_f1' in group[0] else ()
+        for metric in validation + DETECTION + RANKING + ('forward_seconds', 'train_seconds', 'test_seconds'):
             values = [float(r[metric]) for r in group if r[metric]]
             entry[metric + '_mean'] = mean(values) if values else None
             entry[metric + '_std'] = stdev(values) if len(values) > 1 else None
