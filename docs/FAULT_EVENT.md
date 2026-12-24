@@ -1,16 +1,24 @@
 # Fault-event evaluation
 
-## Eight-model case comparison with D0
+## Nine-model case comparison with D0
 
 Use the same D0 Teacher for all three datasets. The GRU encodes each service and GATv2 uses window-level call statistics with Edge GRU disabled. The localization head concatenates local and graph states with window context. Detection reads the graph states. Only TT adds static edges. Teacher inputs retain service-wise KPI z-scores and log-level counts.
 
-Each fold trains D0, a supervised Student, a supervised Student with LCR distillation, Eadro, MODIFy, ART, STAR and OrEdge. Both Students use the same node export and context head. LCR uses the frozen D0 checkpoint from the same fold for localization logits, window context and relations, with weight 1 each and temperature 2 for logits. Other distillation terms and influence weighting stay off. The runner checks the Teacher parameter digest against the training audit and checks that the supervised Student used no Teacher.
+Each fold trains D0, three Students, Eadro, MODIFy, ART, STAR and OrEdge. The Students share the same node export, architecture, seed and context head.
+
+| Student | Training objective |
+| --- | --- |
+| `student-supervised` | Detection and localization supervision only |
+| `student-distilled` | Supervision and LCR with uniform relation weights |
+| `student-distilled-topology` | Supervision and LCR with topology weighting on R, strength 2 |
+
+Both LCR runs use the same frozen D0 checkpoint for localization logits, window context and relations, with weight 1 each and temperature 2 for logits. The topology variant computes influence from observed calls and local Teacher states. It averages endpoint influence per unordered pair and normalizes the resulting weights to mean 1 within each window. The weighting applies only during training. Other distillation terms stay off. The runner checks Teacher digests, paired training settings and relation counts, and verifies that the supervised Student used no Teacher.
 
 | Dataset | Split | Training and test pairs |
 | --- | --- | ---: |
-| TT | 7:1:2 by injection, five test folds | 40 |
-| SN | 7:1:2 by injection, five test folds | 40 |
-| RE2-OB | One fixed split with one repetition per service and fault pair in each partition, 30/30/30 cases | 8 |
+| TT | 7:1:2 by injection, five test folds | 45 |
+| SN | 7:1:2 by injection, five test folds | 45 |
+| RE2-OB | One fixed split with one repetition per service and fault pair in each partition, 30/30/30 cases | 9 |
 
 Run from the repository root. The default command uses the raw paths from the three dataset configs. Use `all --data-root /path/to/parent` if the exports share a parent containing `TT Dataset/`, `SN Dataset/` and `data/`. For a single dataset, `--data-root` points directly at its export.
 
@@ -32,12 +40,15 @@ All models set the detection threshold on validation F1. D0, both Students, Eadr
 
 ### Outputs and recovery
 
-The first line prints the new run directory. Keep the original arguments and append `--resume` followed by that directory, for example `.venv/bin/python -m scripts.compare_cases all --device cuda --resume artifacts/all-cases.RUN_ID`. Completed phases are skipped. An interrupted training phase restarts that model from scratch and preserves the partial model and log under `incomplete.*`. An interrupted evaluation reuses its completed checkpoint. A failed model command leaves independent models and later folds scheduled. A failed Teacher also blocks its distilled Student. The run exits with an error and withholds the combined tables until all requested results are complete.
+The first line prints the new run directory. Keep the original arguments and append `--resume` followed by that directory, for example `.venv/bin/python -m scripts.compare_cases all --device cuda --resume artifacts/all-cases.RUN_ID`. A completed eight-model run from this entry point needs only 11 new Student runs. Keep the existing caches, checkpoints and reports. The runner saves the new variant under `students/lcr-topology/` in each fold and regenerates the tables in place.
+
+Completed phases are skipped. An interrupted training phase restarts that model from scratch and preserves the partial model and log under `incomplete.*`. An interrupted evaluation reuses its completed checkpoint. A failed model command leaves independent models and later folds scheduled. A failed Teacher blocks both distilled Students. The run exits with an error and withholds updated combined tables until all requested results are complete.
 
 For a new single-dataset run with existing inputs, use `--source artifacts/tt-fault-event.RUN_ID` or the analogous SN directory containing all requested `fold-N` caches. RE2-OB expects the directory containing `teacher-cache`, `eadro-cache` with trace counts and `art-graphs`, such as `artifacts/all-cases.RUN_ID/re2ob/fold-1`. Omit `--source` to rebuild all inputs. A new run always trains new weights.
 
-- `summary.csv` has 24 rows for the full run, with validation and test metrics, fold means and sample standard deviations, parameter ranges and timings. RE2-OB has one split and no fold standard deviation. OrEdge ranking fields are empty.
-- `comparison.csv` has 88 rows for the full run, including selected epochs, thresholds, seeds and window digests. Training and evaluation times include CLI startup and exclude preprocessing. Forward time sums model forwards over the test set at the selected batch size.
+- `summary.csv` has 27 rows for the full run, with validation and test metrics, fold means and sample standard deviations, parameter ranges and timings. RE2-OB has one split and no fold standard deviation. OrEdge ranking fields are empty.
+- `comparison.csv` has 99 rows for the full run, including selected epochs, thresholds, seeds and window digests. Training and evaluation times include CLI startup and exclude preprocessing. Forward time sums model forwards over the test set at the selected batch size.
+- `topology_deltas.csv` pairs the two LCR runs for each dataset and fold. Each delta equals topology-weighted LCR minus ordinary LCR. Rates use percentage points (`_pp`), MRR uses absolute differences. The table also records the number of eligible service pairs across training windows per epoch and the selected epoch's mean absolute deviation of pair weights from 1. A blank deviation indicates no eligible pairs.
 - Each dataset directory also has a `fault_summary.csv` with equal weight per event. Each fold has `split.json`, `validated.json`, `distillation.json`, `events.csv` and `event_results.csv`. Gated rankings count missed alerts as zero on mapped positive windows.
 
 The following TT/SN protocols describe how injections are assigned. The original shell runner uses the graph-only localization head. Use `scripts.compare_cases` for D0.

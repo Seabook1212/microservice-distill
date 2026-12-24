@@ -1,4 +1,4 @@
-"""Train and evaluate eight models on the TT/SN event folds and RE2-OB cases."""
+"""Compare nine models including paired LCR and topology-weighted LCR Students."""
 import argparse
 import csv
 import json
@@ -8,7 +8,8 @@ from pathlib import Path
 import torch
 
 from scripts.compare_local_graph import run_cli
-from scripts.fault_event_report import MODELS, case_inputs, check, collect, read, summary, write_csv
+from scripts.fault_event_report import MODELS as BASE_MODELS
+from scripts.fault_event_report import case_inputs, check, collect, read, summary, write_csv
 from student.cli import load_teacher, parameter_digest
 from student.data import manifest_hash
 from teacher.cli import device_for
@@ -16,6 +17,11 @@ from teacher.data import dump
 from teacher.event_split import EQUAL, HOLDOUT
 
 APPS = ('re2ob', 'sn', 'tt')
+LCR = 'student-distilled'
+TOPOLOGY = 'student-distilled-topology'
+STRENGTH = 2.0
+# Keep the original shell comparison and its eight-model reports unchanged.
+MODELS = {**BASE_MODELS, TOPOLOGY: 'students/lcr-topology'}
 
 
 def archive_interrupted(directory, log):
@@ -90,12 +96,13 @@ def commands(name, app, root, prepared, args):
     module = name + '.cli'
     if name.startswith('student-'):
         module = 'student.cli'
-        kd = name == 'student-distilled'
+        kd = name in (LCR, TOPOLOGY)
         common += ['--nodes', root / 'students/nodes']
-        fit += ['--cache', cache, '--context-localization', *floor, '--influence', 'off',
+        fit += ['--cache', cache, '--context-localization', *floor,
+                '--influence', 'topology' if name == TOPOLOGY else 'off',
                 '--config', 'configs/student_lcr.json' if kd else 'configs/student_supervised.json']
         if kd:
-            fit += ['--teacher-checkpoint', root / 'teacher/model/best.pt']
+            fit += ['--teacher-checkpoint', root / 'teacher/model/best.pt', '--influence-strength', STRENGTH]
     else:
         fit += ['--seed', 42]
         common += ['--cache', cache if name in ('teacher', 'art', 'star') else modalities]
@@ -149,35 +156,56 @@ def verify_students(root, meta, app):
             or teacher.graph_encoder != 'gatv2' or state['config'].get('static_topology', False) != (app == 'tt')):
         raise ValueError('Expected a D0 Teacher with TT-only static topology')
     digest = parameter_digest(teacher)
-    for mode in ('supervised', 'lcr'):
-        run = root / 'students' / mode
+    for name in ('student-supervised', LCR, TOPOLOGY):
+        run = root / MODELS[name]
         audit = read(run / 'model/training_audit.json')
         report = read(run / 'results/evaluation.json')
-        kd = mode == 'lcr'
+        kd = name in (LCR, TOPOLOGY)
+        influence = 'topology' if name == TOPOLOGY else 'off'
         losses = [report['lambda_' + key] for key in ('logits', 'context', 'rel', 'repr', 'directed', 'temporal')]
         if (audit['teacher_used'] != kd or not audit['teacher_unchanged']
                 or audit['teacher_digest'] != (digest if kd else None)
-                or losses != [int(kd)] * 3 + [0] * 3 or report['influence'] != 'off'
+                or losses != [int(kd)] * 3 + [0] * 3
+                or any(r['influence'] != influence or (kd and r['influence_strength'] != STRENGTH)
+                       for r in (audit, report))
                 or not report['context_localization']):
             raise ValueError(f'Unexpected Student supervision or Teacher identity in {run}')
     dump(root / 'distillation.json', dict(teacher='D0', teacher_digest=digest,
-                                          source_windows=meta['source_windows'], distillation='LCR'))
+                                          source_windows=meta['source_windows'], distillation='LCR',
+                                          baseline=LCR, topology=TOPOLOGY, influence_strength=STRENGTH))
 
 
 def record_selection(root, args):
-    for folder in MODELS.values():
+    paired = {}
+    for name, folder in MODELS.items():
         run = root / folder
         state = torch.load(run / 'model/best.pt', map_location='cpu', weights_only=False)
         report = read(run / 'results/evaluation.json')
         seed = state.get('seed', state.get('config', {}).get('seed'))
-        if (seed != 42 or report['device'] != args.device or len(read(run / 'model/history.json')) != args.epochs
+        history = read(run / 'model/history.json')
+        if (seed != 42 or report['device'] != args.device or len(history) != args.epochs
                 or report['batch_size'] != args.batch_size or report['threshold'] != state['threshold']
                 or report.get('checkpoint_epoch', report.get('epoch')) != state['epoch']):
             raise ValueError(f'Unexpected training budget or checkpoint in {run}')
         val = state['validation']
+        pairs = change = None
+        if name in (LCR, TOPOLOGY):
+            config = {k: v for k, v in state['config'].items() if k != 'influence'}
+            counts = [entry['counts']['relation'] for entry in history]
+            paired[name] = (config, state['model_config'], state['manifest_sha256'], counts)
+            pairs = counts[0]
+            if name == TOPOLOGY:
+                change = history[state['epoch']]['mean_abs_weight_change']['relation']
+                if not change:
+                    print(f'{root}: no relation reweighting at selected epoch ({pairs} pairs)', flush=True)
         dump(run / 'selection.json', dict(seed=seed, validation_f1=val['f1'],
+                                          influence=report.get('influence'),
+                                          influence_strength=report.get('influence_strength'),
+                                          relation_pairs_per_epoch=pairs, relation_mean_abs_weight_change=change,
                                           validation_gated_top1=val.get('gated_top1'),
                                           validation_gated_mrr=val.get('gated_mrr')))
+    if paired[LCR] != paired[TOPOLOGY]:
+        raise ValueError(f'LCR training settings, node inputs or relation counts differ in {root}')
 
 
 def compare(out, app, args):
@@ -190,7 +218,7 @@ def compare(out, app, args):
         prepared, ratio, meta = prepare(root, app, fold, args)
         failed = []
         for name in MODELS:
-            if name == 'student-distilled' and 'teacher' in failed:
+            if name in (LCR, TOPOLOGY) and 'teacher' in failed:
                 continue
             try:
                 run_model(name, app, root, prepared, args)
@@ -202,10 +230,31 @@ def compare(out, app, args):
             continue
         verify_students(root, meta, app)
         record_selection(root, args)
-        collect(root, prepared, app, fold, args.limit_per_group, ratio, include_selection=True)
+        collect(root, prepared, app, fold, args.limit_per_group, ratio, models=MODELS, include_selection=True)
     if not failures:
-        summary(directory)
+        summary(directory, models=MODELS)
     return failures
+
+
+def topology_deltas(rows):
+    """Pair both Students within each split. Positive deltas favor topology weighting."""
+    pairs = {}
+    for row in rows:
+        if row['model'] in (LCR, TOPOLOGY):
+            pairs.setdefault((row['app'], row['fold']), {})[row['model']] = row
+    result = []
+    for (app, fold), group in pairs.items():
+        base, weighted = group[LCR], group[TOPOLOGY]
+        item = dict(app=app, fold=fold, relation_pairs_per_epoch=weighted['relation_pairs_per_epoch'],
+                    relation_mean_abs_weight_change=weighted['relation_mean_abs_weight_change'])
+        for metric in ('validation_f1', 'validation_gated_top1', 'validation_gated_mrr',
+                       'f1', 'top1', 'gated_top1', 'gated_top3', 'gated_top5', 'gated_mrr'):
+            rate = not metric.endswith('mrr')
+            key = metric + ('_delta_pp' if rate else '_delta')
+            item[key] = ((float(weighted[metric]) - float(base[metric])) * (100 if rate else 1)
+                         if weighted[metric] and base[metric] else None)
+        result.append(item)
+    return result
 
 
 def main():
@@ -259,6 +308,7 @@ def main():
         with (out / app / 'comparison.csv').open() as stream:
             details.extend(csv.DictReader(stream))
     write_csv(out / 'comparison.csv', details)
+    write_csv(out / 'topology_deltas.csv', topology_deltas(details))
     write_csv(out / 'summary.csv', rows)
     print(f'All models completed. See {out / "summary.csv"}')
 

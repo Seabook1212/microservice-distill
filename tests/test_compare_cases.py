@@ -25,7 +25,7 @@ def test_case_commands_use_d0_and_one_shared_student_input(tmp_path, app):
     assert ('--static-topology' in teacher) == (app == 'tt')
     for model, (train, test) in commands.items():
         assert option(test, '--checkpoint') == option(train, '--output') / 'best.pt'
-        assert ('--teacher-checkpoint' in train) == (model == 'student-distilled')
+        assert ('--teacher-checkpoint' in train) == (model in (cases.LCR, cases.TOPOLOGY))
         if model.startswith('student-'):
             assert option(train, '--cache') == cache
             assert option(train, '--nodes') == option(test, '--nodes') == tmp_path / 'students/nodes'
@@ -38,6 +38,12 @@ def test_case_commands_use_d0_and_one_shared_student_input(tmp_path, app):
     kd = commands['student-distilled'][0]
     assert option(kd, '--teacher-checkpoint') == option(teacher, '--output') / 'best.pt'
     assert option(kd, '--config') == 'configs/student_lcr.json'
+    weighted = commands[cases.TOPOLOGY][0]
+    assert option(weighted, '--influence') == 'topology'
+    assert option(weighted, '--influence-strength') == 2.
+    assert option(weighted, '--output') != option(kd, '--output')
+    assert option(kd, '--influence') == 'off'
+    assert ['off' if arg == 'topology' else arg for arg in weighted[:-1]] == kd[:-1]
     assert option(commands['student-supervised'][0], '--config') == 'configs/student_supervised.json'
 
 
@@ -84,6 +90,7 @@ def test_failed_model_keeps_independent_runs_and_blocks_summary(tmp_path, monkey
     assert failures == [('tt', 5, [failure])]
     assert 'student-supervised' in runs and 'oredge' in runs
     assert ('student-distilled' in runs) == (failure != 'teacher')
+    assert (cases.TOPOLOGY in runs) == (failure != 'teacher')
     assert not (tmp_path / 'tt/summary.csv').exists()
 
 
@@ -95,10 +102,14 @@ def test_all_case_schedule_and_resume_settings(tmp_path, monkeypatch):
     def prepare(root, app, fold, args):
         return root, cases.EQUAL if app == 're2ob' else cases.HOLDOUT, {}
 
-    def summarize(directory):
-        cases.write_csv(directory / 'summary.csv', [dict(model=m) for m in cases.MODELS])
-        cases.write_csv(directory / 'comparison.csv', [dict(app=a, fold=f, model=m)
-                                                        for a, f, m in runs if a == directory.name])
+    def summarize(directory, models):
+        cases.write_csv(directory / 'summary.csv', [dict(model=m) for m in models])
+        metrics = dict.fromkeys(('validation_f1', 'validation_gated_top1', 'validation_gated_mrr',
+                                 'f1', 'top1', 'gated_top3', 'gated_top5'), .75)
+        cases.write_csv(directory / 'comparison.csv', [
+            dict(app=a, fold=f, model=m, relation_pairs_per_epoch=10, relation_mean_abs_weight_change=.1,
+                 gated_top1=.8 if m == cases.TOPOLOGY else .75, gated_mrr=.85 if m == cases.TOPOLOGY else .9,
+                 **metrics) for a, f, m in runs if a == directory.name])
 
     monkeypatch.setattr(cases, 'prepare', prepare)
     monkeypatch.setattr(cases, 'run_model', lambda m, a, root, *_: runs.append((a, root.name, m)))
@@ -107,13 +118,19 @@ def test_all_case_schedule_and_resume_settings(tmp_path, monkeypatch):
     monkeypatch.setattr(cases, 'collect', lambda *args, **kwargs: None)
     monkeypatch.setattr(cases, 'summary', summarize)
     cases.main()
-    assert len(runs) == len(set(runs)) == 88
+    assert len(runs) == len(set(runs)) == 99
+    assert len(cases.BASE_MODELS) == 8
     assert {fold for app, fold, _ in runs if app == 're2ob'} == {'fold-1'}
     out, = (tmp_path / 'artifacts').iterdir()
     with (out / 'summary.csv').open() as stream:
-        assert len(list(csv.DictReader(stream))) == 24
+        assert len(list(csv.DictReader(stream))) == 27
     with (out / 'comparison.csv').open() as stream:
-        assert len(list(csv.DictReader(stream))) == 88
+        assert len(list(csv.DictReader(stream))) == 99
+    with (out / 'topology_deltas.csv').open() as stream:
+        deltas = list(csv.DictReader(stream))
+    assert len(deltas) == 11
+    assert all(float(r['gated_top1_delta_pp']) == pytest.approx(5) for r in deltas)
+    assert all(float(r['gated_mrr_delta']) == pytest.approx(-.05) for r in deltas)
     monkeypatch.setattr(sys, 'argv', ['compare_cases', 'all', '--resume', str(out), '--epochs', '3'])
     with pytest.raises(SystemExit):
         cases.main()

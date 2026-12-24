@@ -107,7 +107,7 @@ For Eadro comparisons, `DEV_VAL_FOLD` selects the one-based chronological fault 
 
 To compare against a completed Eadro `upstream-random` experiment, set `PROTOCOL=eadro EADRO_WINDOW_CACHE=<eadro-cache>` with a fresh Teacher cache. The Teacher rebuilds its own features on exactly those windows and records the source manifest digest. Validation reports overlap inherited from the source protocol. The default Eadro chronological split retains its isolation checks.
 
-### D0 and seven other models on TT, SN and RE2-OB
+### D0 and eight other models on TT, SN and RE2-OB
 
 Run from the repository root with the data paths in `configs/{tt,sn,re2ob}.json`.
 
@@ -115,7 +115,7 @@ Run from the repository root with the data paths in `configs/{tt,sn,re2ob}.json`
 .venv/bin/python -m scripts.compare_cases all --device cuda
 ```
 
-This trains all eight models from scratch on five TT folds, five SN folds and one RE2-OB case split. The D0 Teacher uses local and graph features together for localization with Edge GRU disabled. See [case comparison and recovery](docs/FAULT_EVENT.md#eight-model-case-comparison-with-d0) for individual datasets, smoke tests, output files and resume instructions.
+This trains nine models on five TT folds, five SN folds and one RE2-OB case split. The D0 Teacher uses local and graph features together for localization with Edge GRU disabled. Two Students share that Teacher for LCR distillation, with topology weighting enabled only for the second. Use `--resume` on a completed eight-model run to train just the additional Student per fold. See [case comparison and recovery](docs/FAULT_EVENT.md#nine-model-case-comparison-with-d0) for details.
 
 ### Original graph-only localization comparison on TT and SN
 
