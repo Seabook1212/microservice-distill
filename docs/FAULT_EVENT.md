@@ -1,4 +1,48 @@
-# Fault-event evaluation on TrainTicket and SocialNetwork
+# Fault-event evaluation
+
+## Eight-model case comparison with D0
+
+Use the same D0 Teacher for all three datasets. The GRU encodes each service and GATv2 uses window-level call statistics with Edge GRU disabled. The localization head concatenates local and graph states with window context. Detection reads the graph states. Only TT adds static edges. Teacher inputs retain service-wise KPI z-scores and log-level counts.
+
+Each fold trains D0, a supervised Student, a supervised Student with LCR distillation, Eadro, MODIFy, ART, STAR and OrEdge. Both Students use the same node export and context head. LCR uses the frozen D0 checkpoint from the same fold for localization logits, window context and relations, with weight 1 each and temperature 2 for logits. Other distillation terms and influence weighting stay off. The runner checks the Teacher parameter digest against the training audit and checks that the supervised Student used no Teacher.
+
+| Dataset | Split | Training and test pairs |
+| --- | --- | ---: |
+| TT | 7:1:2 by injection, five test folds | 40 |
+| SN | 7:1:2 by injection, five test folds | 40 |
+| RE2-OB | One fixed split with one repetition per service and fault pair in each partition, 30/30/30 cases | 8 |
+
+Run from the repository root. The default command uses the raw paths from the three dataset configs. Use `all --data-root /path/to/parent` if the exports share a parent containing `TT Dataset/`, `SN Dataset/` and `data/`. For a single dataset, `--data-root` points directly at its export.
+
+```bash
+.venv/bin/python -m scripts.compare_cases all --device cuda
+
+# Individual runs
+.venv/bin/python -m scripts.compare_cases re2ob --device cuda
+.venv/bin/python -m scripts.compare_cases sn --device cuda
+.venv/bin/python -m scripts.compare_cases tt --device cuda
+
+# Short pipeline check on the first TT/SN folds and two RE2-OB groups
+.venv/bin/python -m scripts.compare_cases all --device cuda --epochs 2 --folds 1 --limit-per-group 6 --re2ob-smoke-groups 2
+```
+
+The full run uses seed 42, 20 epochs, batch size 16 and 10-second windows with one-second slices and stride. The common manifest fixes window order, labels, service indices and split membership. Each baseline retains its own feature extractor. OrEdge uses latency with a zero channel on TT/SN and latency with call counts on RE2-OB. Eadro and MODIFy use the latency channel from the same cache. ART and STAR share prefix graphs.
+
+All models set the detection threshold on validation F1. D0, both Students, Eadro and MODIFy maximize validation gated MRR among epochs with F1 of at least 0.995 and fall back to validation F1. ART and STAR select the lowest normal validation forecasting MSE. OrEdge selects validation F1 after warmup and reports detection only. MODIFy keeps its learning rate of 0.001. Choose any `--modify-lr` override before starting the experiment.
+
+### Outputs and recovery
+
+The first line prints the new run directory. Keep the original arguments and append `--resume` followed by that directory, for example `.venv/bin/python -m scripts.compare_cases all --device cuda --resume artifacts/all-cases.RUN_ID`. Completed phases are skipped. An interrupted training phase restarts that model from scratch and preserves the partial model and log under `incomplete.*`. An interrupted evaluation reuses its completed checkpoint. A failed model command leaves independent models and later folds scheduled. A failed Teacher also blocks its distilled Student. The run exits with an error and withholds the combined tables until all requested results are complete.
+
+For a new single-dataset run with existing inputs, use `--source artifacts/tt-fault-event.RUN_ID` or the analogous SN directory containing all requested `fold-N` caches. RE2-OB expects the directory containing `teacher-cache`, `eadro-cache` with trace counts and `art-graphs`, such as `artifacts/all-cases.RUN_ID/re2ob/fold-1`. Omit `--source` to rebuild all inputs. A new run always trains new weights.
+
+- `summary.csv` has 24 rows for the full run, with validation and test metrics, fold means and sample standard deviations, parameter ranges and timings. RE2-OB has one split and no fold standard deviation. OrEdge ranking fields are empty.
+- `comparison.csv` has 88 rows for the full run, including selected epochs, thresholds, seeds and window digests. Training and evaluation times include CLI startup and exclude preprocessing. Forward time sums model forwards over the test set at the selected batch size.
+- Each dataset directory also has a `fault_summary.csv` with equal weight per event. Each fold has `split.json`, `validated.json`, `distillation.json`, `events.csv` and `event_results.csv`. Gated rankings count missed alerts as zero on mapped positive windows.
+
+The following TT/SN protocols describe how injections are assigned. The original shell runner uses the graph-only localization head. Use `scripts.compare_cases` for D0.
+
+## TT and SN event coverage
 
 Each root service has exactly one CPU load, one network delay and one network loss injection. Both protocols expose training to all three fault types and all root services. Each tested service and fault-type combination is unique to its injection. Measuring performance on a second occurrence of the same combination would require additional independent injections.
 

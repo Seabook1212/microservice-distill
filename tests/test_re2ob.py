@@ -8,6 +8,7 @@ import pytest
 
 from scripts.compare_local_graph import source_dir
 from scripts.fault_event_report import check, re2ob_events
+from student.data import manifest_hash
 from teacher import re2ob
 from teacher.data import dump, make_graph, node_feature_names, protocol_config, window_identity
 
@@ -22,7 +23,7 @@ def test_local_graph_case_cache_and_event_audit(tmp_path, monkeypatch):
             for i, split in enumerate(('train', 'val', 'test'), start=1)]
     services = list(re2ob.SERVICES)
     windows, cases, _ = re2ob.plan_windows(runs, services, cfg, 0)
-    rows = [r for block in windows.values() for r in block]
+    rows = [dict(r, file=f'{i}.pt') for i, r in enumerate(r for block in windows.values() for r in block)]
     meta = dict(config=cfg, services=services, source_windows=window_identity(rows), smoke_limit_per_group=0)
     cache = tmp_path / 'artifacts/re2ob-comparison.example/teacher-cache'
     cache.mkdir(parents=True)
@@ -39,6 +40,19 @@ def test_local_graph_case_cache_and_event_audit(tmp_path, monkeypatch):
     assert loaded == meta and len(test) == 341 and sum(r['y'] for r in test) == 171
     assert events['re2ob_checkoutservice_delay_3:0']['fault'] == 'delay'
     assert len(events) == 3
+    modalities, graphs = source / 'eadro-cache', source / 'art-graphs'
+    modalities.mkdir()
+    graphs.mkdir()
+    shared = dict(app=re2ob.APP, split_policy=re2ob.POLICY, services=services,
+                  source_windows=meta['source_windows'], smoke_limit_per_group=0)
+    dump(modalities / 'metadata.json', shared)
+    dump(modalities / 'manifest.json', rows)
+    dump(graphs / 'metadata.json', dict(format='art_prefix_v1', manifest_sha256=manifest_hash(cache),
+                                         source_windows=meta['source_windows']))
+    assert check(tmp_path, source, 're2ob', 1, 0) == (loaded, test, events)
+    dump(modalities / 'metadata.json', dict(shared, services=services[::-1]))
+    with pytest.raises(ValueError, match='Mismatched'):
+        check(tmp_path, source, 're2ob', 1, 0)
     with pytest.raises(ValueError, match='single fixed'):
         check(tmp_path, source, 're2ob', 2, 0, teacher_only=True)
     broken = deepcopy(cases)

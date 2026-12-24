@@ -23,6 +23,12 @@ def read(path):
     return json.loads(path.read_text())
 
 
+def case_inputs(prepared, app):
+    names = (('teacher-cache', 'eadro-cache', 'art-graphs') if app == 're2ob'
+             else ('cache', 'modalities', 'graphs'))
+    return tuple(prepared / name for name in names)
+
+
 def write_csv(path, rows):
     with path.open('w', newline='') as stream:
         writer = csv.DictWriter(stream, fieldnames=rows[0])
@@ -69,15 +75,15 @@ def re2ob_events(meta, cases, rows):
 
 def check(root, prepared, app, fold, limit, ratio=EQUAL, *, teacher_only=False):
     is_ob = app == 're2ob'
-    cache = prepared / ('teacher-cache' if is_ob else 'cache')
+    cache, inputs, graphs = case_inputs(prepared, app)
     meta = read(cache / 'metadata.json')
     cfg = meta['config']
     if (cfg['app'] != app.upper() or meta['smoke_limit_per_group'] != limit
             or cfg['kpi_normalization'] != 'service-zscore' or cfg['log_features'] != 'levels'):
         raise ValueError('Expected the requested application, feature settings and window limit')
     if is_ob:
-        if not teacher_only or fold != 1 or ratio != EQUAL:
-            raise ValueError('Use the single fixed RE2-OB case split for the localization ablation')
+        if fold != 1 or ratio != EQUAL:
+            raise ValueError('Use the single fixed RE2-OB case split')
     elif (cfg.get('split_strategy') != STRATEGY or cfg['event_fold'] != fold
           or cfg.get('event_ratio', EQUAL) != ratio):
         raise ValueError('Expected the requested fault-event fold and ratio')
@@ -86,14 +92,16 @@ def check(root, prepared, app, fold, limit, ratio=EQUAL, *, teacher_only=False):
     if digest != meta['source_windows']:
         raise ValueError('Teacher manifest changed')
     if not teacher_only:
-        inputs = prepared / 'modalities'
         other = read(inputs / 'metadata.json')
-        if (other['split_policy'] != POLICY or other['services'] != meta['services']
-                or other['config']['event_fold'] != fold or other['config'].get('event_ratio', EQUAL) != ratio
-                or other['event_assignments'] != meta['event_assignments']
+        if (other['split_policy'] != (re2ob.POLICY if is_ob else POLICY)
+                or other['app'] != cfg['app'] or other['services'] != meta['services']
+                or other['smoke_limit_per_group'] != limit
+                or (not is_ob and (other['config']['event_fold'] != fold
+                                    or other['config'].get('event_ratio', EQUAL) != ratio
+                                    or other['event_assignments'] != meta['event_assignments']))
                 or other['source_windows'] != digest
                 or window_identity(read(inputs / 'manifest.json')) != digest
-                or PrefixGraphs(cache, prepared / 'graphs').meta['source_windows'] != digest):
+                or PrefixGraphs(cache, graphs).meta['source_windows'] != digest):
             raise ValueError('Mismatched Teacher, modality or forecast graph cache')
     raw = read(cache / 'audit.json')
     if is_ob:
@@ -149,7 +157,8 @@ def event_results(model, rows, predictions, meta):
     return result
 
 
-def collect(root, prepared, app, fold, limit, ratio=EQUAL, *, models=MODELS, teacher_only=False):
+def collect(root, prepared, app, fold, limit, ratio=EQUAL, *, models=MODELS, teacher_only=False,
+            include_selection=False):
     meta, test, assignments = check(root, prepared, app, fold, limit, ratio, teacher_only=teacher_only)
     # Reporting-only labels must not change cache or checkpoint metadata.
     meta = dict(meta, event_assignments=assignments)
@@ -180,7 +189,7 @@ def collect(root, prepared, app, fold, limit, ratio=EQUAL, *, models=MODELS, tea
                             parameters=report['parameters'], forward_seconds=report['forward_seconds'],
                             train_seconds=float((run / 'train.seconds').read_text().splitlines()[-1]),
                             test_seconds=float((run / 'test.seconds').read_text().splitlines()[-1])))
-        if teacher_only:
+        if teacher_only or include_selection:
             results[-1].update(read(run / 'selection.json'))
     write_csv(root / 'event_results.csv', details)
     write_csv(root / 'comparison.csv', results)
@@ -264,6 +273,9 @@ def summary(out, models=MODELS, *, baseline=None):
     for name in models:
         group = [r for r in rows if r['model'] == name]
         entry = dict(model=name, event_ratio=ratio, folds=len(group), test_events=len(tested))
+        if 'parameters' in group[0]:
+            sizes = [int(r['parameters']) for r in group]
+            entry.update(parameters_min=min(sizes), parameters_max=max(sizes))
         validation = tuple(k for k in ('validation_f1', 'validation_gated_mrr', 'validation_gated_top1')
                            if k in group[0])
         for metric in validation + DETECTION + RANKING + ('forward_seconds', 'train_seconds', 'test_seconds'):

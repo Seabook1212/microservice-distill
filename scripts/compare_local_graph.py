@@ -107,9 +107,15 @@ def run_cli(log, *args):
                 stream.flush()
                 if line.startswith('{"epoch":'):
                     entry = json.loads(line)
-                    val = entry['validation']
-                    print(f"Epoch {entry['epoch'] + 1}: validation F1 {val['f1']:.5f}, "
-                          f"gated MRR {val['gated_mrr']:.5f}", flush=True)
+                    epoch = entry['epoch'] + int(args[0] in ('teacher.cli', 'student.cli'))
+                    if 'validation' in entry:
+                        val = entry['validation']
+                        message = f"validation F1 {val['f1']:.5f}"
+                        if val.get('gated_mrr') is not None:
+                            message += f", gated MRR {val['gated_mrr']:.5f}"
+                    else:
+                        message = f"normal validation MSE {entry['normal_validation_mse']:.5f}"
+                    print(f"Epoch {epoch}: {message}", flush=True)
                 elif len(line) < 500 and not line.startswith('  '):
                     print(line, end='', flush=True)
         if proc.returncode:
