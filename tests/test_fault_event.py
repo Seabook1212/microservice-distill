@@ -4,7 +4,7 @@ from copy import deepcopy
 
 import pytest
 
-from scripts.fault_event_report import DETECTION, MODELS, RANKING, event_results, summary, write_csv
+from scripts.fault_event_report import DETECTION, MODELS, RANKING, event_results, fault_deltas, summary, write_csv
 from teacher.data import event_windows, matched_windows, protocol_config, window_identity
 from teacher.event_split import EQUAL, FAULTS, HOLDOUT, POLICY, SPLITS, audit_events
 
@@ -147,6 +147,20 @@ def test_gate_diagnostics_follow_the_labeled_root_even_when_missed():
     assert event['root_graph_gate'] == pytest.approx(.3)
     assert event['top1'] == 0 and event['top5'] == 1
     assert event['gated_top5'] == .5 and event['gated_mrr'] == .25
+
+
+def test_fault_deltas_pair_mapped_injections_and_count_ties():
+    def row(key, value):
+        return dict(event_id=key, gated_top1=value, top1=value, gated_top5=value, gated_mrr=value)
+
+    groups = {('D0', 'network_loss'): [row('a', '0'), row('b', '0.5'), row('c', '')],
+              ('D2', 'network_loss'): [row('b', '0.5'), row('c', ''), row('a', '1')]}
+    result, = fault_deltas(groups, 'D0')
+    assert result['localization_events'] == 2 and result['gated_top1_delta'] == .5
+    assert (result['improved'], result['tied'], result['declined']) == (1, 1, 0)
+    groups['D2', 'network_loss'].pop()
+    with pytest.raises(ValueError, match='Unpaired'):
+        fault_deltas(groups, 'D0')
 
 
 @pytest.mark.parametrize('ratio,folds', [(EQUAL, 3), (HOLDOUT, 5)])

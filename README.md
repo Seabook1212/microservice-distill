@@ -143,6 +143,19 @@ The [second-stage experiment](docs/FAULT_EVENT.md#teacher-fusion-comparison) re-
 .venv/bin/python -m scripts.fusion_report
 ```
 
+### D-concat with Edge GRU
+
+Run the [paired edge experiment](docs/teacher-encoders.md#d-concat-with-edge-gru) on five TT/SN event folds and the fixed RE2-OB case split. Each fold uses one newly built cache with per-second call features. The default comparison trains D0 (window summaries) and D2 (summaries plus a 16-dimensional Edge GRU).
+
+```bash
+.venv/bin/python -m scripts.compare_local_graph re2ob --stage edge --device cuda
+.venv/bin/python -m scripts.compare_local_graph sn --stage edge --device cuda
+.venv/bin/python -m scripts.compare_local_graph tt --stage edge --device cuda
+.venv/bin/python -m scripts.fusion_report --stage edge
+```
+
+Add `--edge-sweep` to each command to include the 8- and 32-dimensional models. To extend a completed pair, add both `--edge-sweep` and `--resume artifacts/<app>-concat-edge.<id>` to the original training command.
+
 ### Within-run temporal comparison
 
 ```bash

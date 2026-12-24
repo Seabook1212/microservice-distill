@@ -13,12 +13,18 @@ from scripts.fault_event_report import check, collect, read, summary
 from student.data import manifest_hash
 from teacher.data import dump
 from teacher import re2ob
+from teacher.edge_gru import EDGE_SEQUENCE_FEATURES
 from teacher.event_split import EQUAL, HOLDOUT
 
 MODELS = {name: name for name in ('A-student', 'B-graph', 'C-local', 'D-concat', 'E-gated')}
 BASELINES = {'A-student': 'students/supervised', 'B-graph': 'teacher'}
 FUSION_BASELINES = ('D-concat', 'E-gated')
 FUSION_MODELS = {name: name for name in (*FUSION_BASELINES, 'F1-complementary', 'F2-independent', 'F3-residual')}
+EDGE_WIDTHS = {'D0': 0, 'D1': 8, 'D2': 16, 'D3': 32}
+
+
+def edge_models(sweep):
+    return {name: name for name in (EDGE_WIDTHS if sweep else ('D0', 'D2'))}
 
 
 def input_paths(path, app, fold):
@@ -111,7 +117,7 @@ def run_cli(log, *args):
     return time.perf_counter() - start
 
 
-def verify_model(path, mode, meta, args):
+def verify_model(path, mode, meta, args, edge_width=0):
     state = torch.load(path / 'model/best.pt', map_location='cpu', weights_only=False)
     cfg, model = state['config'], state['model_config']
     history = read(path / 'model/history.json')
@@ -125,19 +131,35 @@ def verify_model(path, mode, meta, args):
             raise ValueError('A requires the supervised Student')
     elif (model.get('localization_mode', 'graph') != mode or cfg['batch_size'] != args.batch_size
           or model.get('temporal_encoder', 'gru') != 'gru' or model.get('graph_encoder', 'gatv2') != 'gatv2'
-          or model.get('edge_gru_hidden', 0) or model['layers'] != 2 or model['heads'] != 4 or model['dropout'] != .1
+          or model.get('edge_gru_hidden', 0) != edge_width
+          or model['layers'] != 2 or model['heads'] != 4 or model['dropout'] != .1
           or cfg.get('static_topology', False) != (args.app == 'tt')):
         raise ValueError(f'Unexpected Teacher configuration in {path}')
     return state['validation']
 
 
-def run_fold(out, source, fold, args):
+def validate_edges(root, cache, meta):
+    if meta.get('edge_sequence_features') != EDGE_SEQUENCE_FEATURES:
+        raise ValueError('D0–D3 require a shared edge-sequence cache. Use --source fresh.')
+    audit = root / 'cache-validation.json'
+    if not audit.exists():
+        log = root / 'validate.log'
+        run_cli(log, 'teacher.validate', cache)
+        report = json.loads(log.read_text().splitlines()[-1])
+        dump(audit, report)
+    report = read(audit)
+    if not report['splits_disjoint'] or report['source_windows'] != meta['source_windows']:
+        raise ValueError('Edge cache audit failed or the split changed')
+    return report['edge_sequence_coverage']['test']
+
+
+def run_fold(out, source, fold, args, models):
     root = out / f'fold-{fold}'
     root.mkdir(exist_ok=bool(args.resume))
     is_ob = args.app == 're2ob'
     ratio = EQUAL if is_ob else HOLDOUT
     fusion = args.stage == 'fusion'
-    models = FUSION_MODELS if fusion else MODELS
+    edge = args.stage == 'edge'
     if fusion and source:
         prior = source / f'fold-{fold}'
         split = read(prior / 'split.json')
@@ -154,7 +176,8 @@ def run_fold(out, source, fold, args):
                  ['--protocol', 'eadro', '--split-policy', 'fault-event', '--event-fold', fold, '--event-ratio', ratio])
         run_cli(root / 'preprocess.log', 'teacher.cli', 'preprocess', '--config', config,
                 '--cache', cache, *split, '--limit-per-group', args.limit_per_group,
-                '--log-features', 'levels', '--kpi-normalization', 'service-zscore', *raw)
+                '--log-features', 'levels', '--kpi-normalization', 'service-zscore', *raw,
+                *(['--edge-sequences'] if edge else []))
     meta, _, _ = check(root, prepared, args.app, fold, args.limit_per_group, ratio, teacher_only=True)
     cfg = meta['config']
     if is_ob and cfg.get('re2ob_smoke_groups', 0) != args.re2ob_smoke_groups:
@@ -162,8 +185,10 @@ def run_fold(out, source, fold, args):
     if (cfg['seed'] != 42 or not cfg['bidirectional'] or cfg['window_seconds'] != 10
             or cfg['slice_seconds'] != 1 or cfg['stride_seconds'] != 1):
         raise ValueError('Expected bidirectional seed 42 event windows with 10 one-second slices and unit stride')
-    nodes = prepared / 'students/nodes'
-    if not fusion:
+    if edge:
+        coverage = validate_edges(root, cache, meta)
+    if 'A-student' in models:
+        nodes = prepared / 'students/nodes'
         if not (nodes / 'metadata.json').exists():
             nodes = root / 'nodes'
             run_cli(root / 'nodes.log', 'student.cli', 'export-nodes', '--cache', cache, '--output', nodes)
@@ -175,7 +200,8 @@ def run_fold(out, source, fold, args):
     for name in models:
         run = root / name
         run.mkdir(exist_ok=bool(args.resume))
-        mode = name.split('-')[1]
+        mode = 'concat' if edge else name.split('-')[1]
+        width = EDGE_WIDTHS[name] if edge else 0
         student = mode == 'student'
         trained = run
         if source and fusion and not args.retrain_de and name in FUSION_BASELINES:
@@ -203,13 +229,17 @@ def run_fold(out, source, fold, args):
                 static = ['--static-topology'] if args.app == 'tt' else []
                 seconds = run_cli(run / 'train.log', 'teacher.cli', 'train', *train, '--config', config,
                                   '--temporal-encoder', 'gru', '--graph-encoder', 'gatv2', '--seed', 42,
-                                  '--edge-gru-hidden', 0, '--localization-mode', mode, *static)
+                                  '--edge-gru-hidden', width, '--localization-mode', mode, *static)
         (run / 'train.seconds').write_text(str(seconds))
-        val = verify_model(trained, mode, meta, args)
+        val = verify_model(trained, mode, meta, args, width)
         selection = dict(validation_f1=val['f1'], validation_gated_mrr=val['gated_mrr'],
                          reused_checkpoint=reuse, checkpoint=str(trained / 'model/best.pt'))
-        if fusion:
+        if fusion or edge:
             selection['validation_gated_top1'] = val['gated_top1']
+        if edge:
+            selection.update(edge_gru_hidden=width, with_calls=coverage['with_calls'],
+                             repeated_edge=coverage['repeated_edge'],
+                             repeated_edge_rate=coverage['repeated_edge'] / coverage['windows'])
         dump(run / 'selection.json', selection)
         evaluate = (['student.cli', 'evaluate', '--nodes', nodes, *common] if student else
                     ['teacher.cli', 'evaluate', '--cache', cache, '--device', args.device])
@@ -222,8 +252,9 @@ def run_fold(out, source, fold, args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('app', choices=['tt', 'sn', 're2ob'])
-    parser.add_argument('--stage', choices=['original', 'fusion'], default='original',
-                        help='Original A–E comparison or D/E/F1/F2/F3 fusion experiment')
+    parser.add_argument('--stage', choices=['original', 'fusion', 'edge'], default='original',
+                        help='Original A–E, D/E/F1/F2/F3 fusion, or D-concat with Edge GRU (D0/D2)')
+    parser.add_argument('--edge-sweep', action='store_true', help='Include D1 and D3 in the edge experiment')
     parser.add_argument('--source', default='auto', help='Previous comparison root, auto or fresh')
     parser.add_argument('--retrain-ab', action='store_true', help='Reuse caches but train A and B again')
     parser.add_argument('--retrain-de', action='store_true', help='Fusion stage only. Train D and E again')
@@ -238,8 +269,13 @@ def main():
     parser.add_argument('--re2ob-smoke-groups', type=int, default=0, help='Limit RE2-OB service/fault pairs')
     args = parser.parse_args()
     fusion = args.stage == 'fusion'
-    if (fusion and args.retrain_ab) or (not fusion and args.retrain_de):
+    edge = args.stage == 'edge'
+    if args.edge_sweep and not edge:
+        parser.error('--edge-sweep requires --stage edge')
+    if (args.stage != 'original' and args.retrain_ab) or (not fusion and args.retrain_de):
         parser.error('Use --retrain-ab for the original stage and --retrain-de for fusion')
+    if edge and args.source == 'auto':
+        args.source = 'fresh'
     if args.app == 're2ob' and args.folds not in (None, [1]):
         parser.error('RE2-OB uses one fixed case-stratified split. Omit --folds.')
     if args.re2ob_smoke_groups < 0 or (args.app != 're2ob' and args.re2ob_smoke_groups):
@@ -254,7 +290,9 @@ def main():
     source = fusion_source(args) if fusion and args.source != 'fresh' else source_dir(args)
     Path('artifacts').mkdir(exist_ok=True)
     settings = {k: v for k, v in vars(args).items() if k != 'resume'}
-    if not fusion:  # Keep original A–E runs resumable.
+    if not edge:
+        settings.pop('edge_sweep')
+    if args.stage == 'original':  # Keep original A–E runs resumable.
         settings.pop('stage')
         settings.pop('retrain_de')
     if args.app != 're2ob':
@@ -262,16 +300,26 @@ def main():
     settings['prepared'] = str(source) if source else None
     if args.resume:
         out = args.resume
-        if read(out / 'settings.json') != settings:
+        previous = read(out / 'settings.json')
+        if edge and previous.get('stage') == 'edge':
+            # A finished D0/D2 run can be extended in place, never narrowed.
+            settings['edge_sweep'] = args.edge_sweep or previous['edge_sweep']
+            previous['edge_sweep'] = settings['edge_sweep']
+        if previous != settings:
             parser.error('Resume requires the original arguments and source directory')
+        if edge and args.edge_sweep:
+            dump(out / 'settings.json', settings)
     else:
-        label = 'fusion' if fusion else 'local-graph'
+        label = {'original': 'local-graph', 'fusion': 'fusion', 'edge': 'concat-edge'}[args.stage]
         out = Path(tempfile.mkdtemp(prefix=f'{args.app}-{label}.', dir='artifacts'))
         dump(out / 'settings.json', settings)
     print(f'Local/graph comparison in {out}, inputs from {source or "raw telemetry"}', flush=True)
+    models = FUSION_MODELS if fusion else MODELS
+    if edge:
+        models = edge_models(settings['edge_sweep'])
     for fold in args.folds:
-        run_fold(out, source, fold, args)
-    summary(out, models=FUSION_MODELS if fusion else MODELS)
+        run_fold(out, source, fold, args, models)
+    summary(out, models=models, baseline='D0' if edge else None)
 
 
 if __name__ == '__main__':

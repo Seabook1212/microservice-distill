@@ -60,14 +60,19 @@ def test_masked_gru_matches_only_observed_steps_and_static_links():
     assert encoder(Batch.from_data_list([empty])).count_nonzero() == 0
 
 
-def test_edge_gru_isolation_order_gradients_and_reload(tmp_path):
+@pytest.mark.parametrize('mode,width', [('graph', 16), ('concat', 8), ('concat', 16), ('concat', 32)])
+def test_edge_gru_isolation_order_gradients_and_reload(tmp_path, mode, width):
     torch.manual_seed(42)
-    cfg = dict(node_dim=34, edge_dim=9, edge_gru_hidden=16, dropout=0, context_localization=True)
+    cfg = dict(node_dim=34, edge_dim=9, edge_gru_hidden=width, dropout=0,
+               context_localization=True, localization_mode=mode)
     model = Teacher(**cfg).eval()
     first, empty, last = graph(CALLS), graph(nodes=2), graph(CALLS[:2], nodes=4)
     mixed = Batch.from_data_list([first, empty, last])
     out = model(mixed)
     assert out['h_teacher'].shape == (9, 64)
+    if mode == 'concat':
+        torch.testing.assert_close(out['h_localization'], torch.cat((out['h_local'], out['h_teacher']), dim=1))
+        assert model.localization[0].in_features == 384
     assert torch.equal(out['original_edge_index'], mixed.original_edge_index)
     states = model.edge_gru(mixed)
     torch.testing.assert_close(states[:3], states[3:6])
@@ -80,6 +85,7 @@ def test_edge_gru_isolation_order_gradients_and_reload(tmp_path):
     swapped = mixed.clone()
     swapped.edge_sequence[0, [0, 2], 1:3] = mixed.edge_sequence[0, [2, 0], 1:3]
     assert not torch.allclose(model(swapped)['h_teacher'][:3], out['h_teacher'][:3])
+    torch.testing.assert_close(model(swapped)['h_local'], out['h_local'])
     padded = mixed.clone()
     padded.edge_sequence[..., 1][padded.edge_sequence[..., OBSERVED] == 0] = 999
     torch.testing.assert_close(model(padded)['h_teacher'], out['h_teacher'])
@@ -100,12 +106,13 @@ def test_edge_gru_isolation_order_gradients_and_reload(tmp_path):
     torch.testing.assert_close(loaded(mixed)['localization_logits'], model(mixed)['localization_logits'])
 
 
-def test_pair_preserves_baseline_initialization_and_rng():
+@pytest.mark.parametrize('mode,width', [('graph', 16), ('concat', 8), ('concat', 16), ('concat', 32)])
+def test_pair_preserves_baseline_initialization_and_rng(mode, width):
     torch.manual_seed(42)
-    baseline = Teacher(34, 9)
+    baseline = Teacher(34, 9, localization_mode=mode, context_localization=True)
     expected = torch.get_rng_state()
     torch.manual_seed(42)
-    variant = Teacher(34, 9, edge_gru_hidden=16)
+    variant = Teacher(34, 9, localization_mode=mode, context_localization=True, edge_gru_hidden=width)
     assert torch.equal(torch.get_rng_state(), expected)
     for name, weight in baseline.named_parameters():
         other = variant.get_parameter(name)

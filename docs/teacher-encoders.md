@@ -26,6 +26,41 @@ The original validation F1 rule selects the threshold. Checkpoints use validatio
 
 `training_seconds` measures the epoch loop including validation, checkpoint writes and the history write. `test_seconds` measures evaluation from checkpoint load through prediction export. `forward_seconds` sums model calls across the entire evaluated split after batch transfer, with CUDA synchronization around each forward. It is a batch-throughput measurement and excludes data loading, the transfer, and ranking. It should be reported separately from online batch-size-one latency. For each comparison use the same device and batch size, with the program run serially.
 
+## D-concat with Edge GRU
+
+This experiment holds the localization input fixed at the concatenation of the 64-dimensional node GRU state and 64-dimensional post-GATv2 state. The ranking MLP also receives the window mean and max of this concatenation. Detection uses the pooled graph state. Every variant keeps the window-level edge statistics. The optional Edge GRU appends its state to the edge attributes in both GATv2 layers. Static TT links receive zero temporal features. See [Edge GRU experiment](#edge-gru-experiment) below for the nine per-slice features and masking rules.
+
+| Variant | Edge GRU width | Selection |
+| --- | ---: | --- |
+| D0 | 0 | Default control |
+| D1 | 8 | Width sweep |
+| D2 | 16 | Default treatment |
+| D3 | 32 | Width sweep |
+
+```bash
+.venv/bin/python -m scripts.compare_local_graph re2ob --stage edge --device cuda
+.venv/bin/python -m scripts.compare_local_graph sn --stage edge --device cuda
+.venv/bin/python -m scripts.compare_local_graph tt --stage edge --device cuda
+.venv/bin/python -m scripts.fusion_report --stage edge
+```
+
+The runner builds fresh caches from the configured raw paths by default. Use `--data-root` to override a path. Earlier fusion caches lack per-slice edge sequences. Keep the cache for each fold to resume or extend a run. Use `--source artifacts/<app>-concat-edge.<id>` to train a new comparison using the caches of a previous fresh edge run.
+
+TT and SN use the [7:1:2 event split](FAULT_EVENT.md) over five folds. RE2-OB uses its [fixed case split](RE2OB.md). Training uses 20 epochs, seed 42, batch size 16, 10-second windows, one-second slices and strides, log level counts, service-wise KPI scaling and static topology only on TT. D0 is retrained on the same cache and uses the same initial shared weights as the variants. All models keep the original validation threshold and checkpoint rules. The training and test commands exclude preprocessing from timing.
+
+Each run writes `artifacts/<app>-concat-edge.<id>/`. The following example extends a completed pair to D0–D3. Replace the directory with the run printed by the first command and retain any nondefault settings.
+
+```bash
+.venv/bin/python -m scripts.compare_local_graph re2ob --stage edge --device cuda \
+    --resume artifacts/re2ob-concat-edge.XXXXXXXX --edge-sweep
+```
+
+Completed models are skipped. Interrupted training restarts from the first epoch of that model. Add `--edge-sweep` on the initial invocation to run all four directly. After all three sweeps, run `.venv/bin/python -m scripts.fusion_report --stage edge --edge-sweep`. This compares widths using validation scores with equal application weights. Pass three explicit result directories if discovery is ambiguous. Smoke runs and partial fold sets are excluded.
+
+- `comparison.csv` includes per-fold parameters, timings, validation and test scores, and counts of test windows with observed calls or a repeated directed pair. `repeated_edge_rate` uses all test windows as the denominator. `fold-N/cache-validation.json` records coverage by split and verifies event isolation.
+- `summary.csv` gives fold means and standard deviations. The single RE2-OB split has no fold standard deviation.
+- `fault_summary.csv` gives event-weighted scores by fault type. Inspect `network_delay` and `network_loss` on TT/SN and `delay` and `loss` on RE2-OB. `fault_deltas.csv` pairs mapped events by ID and reports variant minus D0. Multiply Top-K differences by 100 for percentage points. Improved, tied and declined counts use each event's gated Top-1 rate. Missed alerts score zero.
+
 ## Edge GRU experiment
 
 Run each application independently from the repository root. The script builds one cache from raw telemetry, validates it, then trains and evaluates both Teachers against the same windows. Leave `CACHE_DIR` unset on the first run. Use `DATA_ROOT` to override a configured dataset path.

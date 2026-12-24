@@ -203,7 +203,28 @@ def summarize_faults(out, groups, ratio):
     write_csv(out / 'fault_summary.csv', results)
 
 
-def summary(out, models=MODELS):
+def fault_deltas(groups, baseline):
+    """Pair mapped injections by ID and weight them equally within each fault type."""
+    results = []
+    for (model, fault), events in sorted(groups.items()):
+        if model == baseline:
+            continue
+        reference = {r['event_id']: r for r in groups[baseline, fault]}
+        if {r['event_id'] for r in events} != reference.keys():
+            raise ValueError('Unpaired fault events')
+        pairs = [(r, reference[r['event_id']]) for r in events if r['gated_top1'] != '']
+        item = dict(model=model, baseline=baseline, fault=fault, localization_events=len(pairs))
+        for metric in ('top1', 'gated_top1', 'gated_top5', 'gated_mrr'):
+            changes = [float(r[metric]) - float(b[metric]) for r, b in pairs]
+            item[metric + '_delta'] = mean(changes) if changes else None
+            if metric == 'gated_top1':
+                item.update(improved=sum(d > 0 for d in changes), tied=sum(d == 0 for d in changes),
+                            declined=sum(d < 0 for d in changes))
+        results.append(item)
+    return results
+
+
+def summary(out, models=MODELS, *, baseline=None):
     rows, tested, catalog = [], set(), None
     groups = defaultdict(list)
     folds = sorted(out.glob('fold-*'))
@@ -253,6 +274,8 @@ def summary(out, models=MODELS):
     write_csv(out / 'comparison.csv', rows)
     write_csv(out / 'summary.csv', aggregated)
     summarize_faults(out, groups, ratio)
+    if baseline:
+        write_csv(out / 'fault_deltas.csv', fault_deltas(groups, baseline))
     print(f'Results in {out}/comparison.csv, {out}/summary.csv and {out}/fault_summary.csv')
 
 
