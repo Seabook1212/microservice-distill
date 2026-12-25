@@ -132,6 +132,14 @@ def train(args,cfg,device):
         raise ValueError('Edge GRU requires a fresh Teacher cache. Preprocess with --edge-sequences.')
     out=Path(args.output);out.mkdir(parents=True,exist_ok=True)
     model_cfg=dict(node_dim=ds[0].x.shape[-1],edge_dim=ds[0].edge_attr.shape[-1],**cfg['model'])
+    if model_cfg.get('input_clip') or model_cfg.get('statistical_shortcut'):
+        if not ds.normalizer.kpi_width:
+            raise ValueError('Input clipping and statistical shortcut require --kpi-normalization service-zscore')
+        model_cfg['kpi_width'] = ds.normalizer.kpi_width
+        if model_cfg.get('statistical_shortcut'):
+            available = ds.normalizer.kpi_count > 0
+            if not available.all():
+                model_cfg['kpi_available'] = available.tolist()
     model=Teacher(**model_cfg).to(device);opt=torch.optim.AdamW(model.parameters(),lr=cfg.get('lr',.001))
     # Encoder initialization consumes different amounts of RNG across variants.
     shuffle_rng = torch.Generator().manual_seed(cfg.get('seed', 42))
@@ -249,8 +257,16 @@ def main():
     p.add_argument('--graph-encoder', choices=GRAPH_ENCODERS, help='Override the Teacher graph encoder for training')
     p.add_argument('--edge-sequences', action='store_true', help='Preprocess per-slice trace features for Edge GRU')
     p.add_argument('--edge-gru-hidden', type=int, help='Training only: GATv2 edge GRU width (0 disables it)')
+    p.add_argument('--input-clip', type=float, help='Symmetric bound on GRU input KPI z-scores (0 disables)')
+    p.add_argument('--node-mlp', action=argparse.BooleanOptionalAction,
+                   help='Refine the local state in concat localization')
+    p.add_argument('--statistical-shortcut', action=argparse.BooleanOptionalAction,
+                   help='Append masked KPI summaries and service ranks to concat localization')
     p.add_argument('--seed', type=int, help='Training seed only, independent of the cached split')
     args=p.parse_args()
+    if args.command != 'train' and any(v is not None for v in
+                                        (args.input_clip, args.node_mlp, args.statistical_shortcut)):
+        p.error('Teacher input and localization switches are training options. Evaluation uses the checkpoint.')
     if args.localization_mode is not None and args.command != 'train':
         p.error('--localization-mode is a training option. Evaluation uses the checkpoint.')
     if args.event_fold is not None or args.event_ratio is not None:
@@ -312,6 +328,9 @@ def main():
             cfg['model']['context_localization'] = True
         if args.localization_mode:
             cfg['model']['localization_mode'] = args.localization_mode
+        for key in ('input_clip', 'node_mlp', 'statistical_shortcut'):
+            if getattr(args, key) is not None:
+                cfg['model'][key] = getattr(args, key)
         if args.static_topology:
             cfg['static_topology'] = True
         if args.min_validation_f1 is not None:

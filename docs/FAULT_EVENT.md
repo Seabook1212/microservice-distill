@@ -1,5 +1,42 @@
 # Fault-event evaluation
 
+## D0 Teacher improvements
+
+This experiment crosses three independent switches. All default to off in `teacher.cli train`.
+The comparison runs `D0`, `clip`, `mlp`, `stats`, `clip-mlp`, `clip-stats`, `mlp-stats` and `clip-mlp-stats`.
+
+| Switch on the training CLI | Operation |
+| --- | --- |
+| `--input-clip 20` | Clamp service KPI z-scores to ±20 before the GRU projection, including streaming steps. Leave log, trace, mask and edge channels unchanged. |
+| `--node-mlp` | Pass the local GRU state through a shared 64 → 64 → 64 MLP with an intermediate ReLU for the localization branch. GATv2 still receives the original GRU state. |
+| `--statistical-shortcut` | Project each service's masked window statistics to 16 features with a linear layer and ReLU. Append these features to the local and graph states before localization and its mean/max pooling. |
+
+Statistics use the original unclipped z-scores so two extreme services can still be ordered.
+For each KPI, compute the mean, maximum, population standard deviation, last observed value and range over valid slices, then apply asinh to these five values. Add a presence flag and a centered rank of the mean within the same window. Rank equals the number of lower means minus the number of higher means, divided by the number of other observed services. Ties contribute zero. A missing or lone service gets rank zero. Exclude samples with a missing mask or no training observations for that service and KPI. TT and SN supply 7 KPIs and RE2-OB supplies 8. The input cache and fitted normalization stay unchanged.
+
+All variants use D-concat with context, no Edge GRU, TT-only static edges, seed 42, batch size 16 and 20 epochs by default. The detection head reads pooled graph states. Training remains end to end. All variants share the same fold inputs, initial shared weights and shuffle seed. Every checkpoint stores its own switch settings. Thresholds maximize validation F1. Checkpoints maximize validation gated MRR among epochs reaching F1 of 0.995, with a fallback to validation F1.
+
+```bash
+# Full run from raw exports in configs/*.json
+.venv/bin/python -m scripts.compare_teacher all --device cuda
+
+# Alternatively, reuse the caches under the previous case comparison root
+.venv/bin/python -m scripts.compare_teacher all --device cuda --source artifacts/all-cases.RUN_ID
+
+# Small end-to-end check from raw exports
+.venv/bin/python -m scripts.compare_teacher all --device cuda --epochs 1 --folds 1 --limit-per-group 6 --re2ob-smoke-groups 2
+```
+
+Use `tt`, `sn` or `re2ob` in place of `all` for individual runs. For a source run, pass the directory containing the application folders. Match its fold and sample limits. For raw data, `--data-root` accepts the parent of all three exports in all mode or a single export in individual mode. Set `--clip-bound` to change the bound in all four clipping variants. Append `--resume artifacts/all-teacher-enhancements.RUN_ID` to the original command to skip completed evaluations and retrain unfinished variants.
+
+The runner executes sequentially on one device. Five TT folds, five SN folds and the fixed RE2-OB split give 88 training and evaluation pairs. The output root contains the following files.
+
+- `summary.csv` and `comparison.csv` give per-app summaries and individual folds.
+- `paired_effects.csv` holds four matched on-minus-off contrasts per switch per fold. Filter on `off=D0` for single changes.
+- `main_effects.csv` averages those four contrasts and folds per app. Columns ending in `_pp` use percentage points. MRR and forward seconds use absolute differences. The matched contrasts share data and models.
+- `<app>/fault_deltas.csv` compares each variant with D0 on matched events by fault type. Check CPU load alongside network delay and loss.
+- `validation.csv` ranks the eight variants on full three-app runs only. Average validation gated Top-1 within each app and weight the three apps equally, breaking ties by gated MRR and F1. Keep test metrics out of model selection. These cases have already been used in architecture exploration.
+
 ## Nine-model case comparison with D0
 
 Use the same D0 Teacher for all three datasets. The GRU encodes each service and GATv2 uses window-level call statistics with Edge GRU disabled. The localization head concatenates local and graph states with window context. Detection reads the graph states. Only TT adds static edges. Teacher inputs retain service-wise KPI z-scores and log-level counts.

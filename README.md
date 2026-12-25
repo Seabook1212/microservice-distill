@@ -117,6 +117,14 @@ Run from the repository root with the data paths in `configs/{tt,sn,re2ob}.json`
 
 This trains nine models on five TT folds, five SN folds and one RE2-OB case split. The D0 Teacher uses local and graph features together for localization with Edge GRU disabled. Two Students share that Teacher for LCR distillation, with topology weighting enabled only for the second. Use `--resume` on a completed eight-model run to train just the additional Student per fold. See [case comparison and recovery](docs/FAULT_EVENT.md#nine-model-case-comparison-with-d0) for details.
 
+### D0 Teacher improvements on the same cases
+
+```bash
+.venv/bin/python -m scripts.compare_teacher all --device cuda
+```
+
+The [eight-way Teacher comparison](docs/FAULT_EVENT.md#d0-teacher-improvements) tests KPI clipping, a node-wise MLP and a statistical shortcut individually and in every combination. Use `--source artifacts/all-cases.RUN_ID` to reuse a previous nine-model run's input caches. Each fold trains fresh weights for all eight variants.
+
 ### Original graph-only localization comparison on TT and SN
 
 Use the [fault-event protocols](docs/FAULT_EVENT.md) to compare all eight models on held-out injections. A single collection run can contribute separate injections to different splits. The 7:1:2 option keeps at least two training injections per service and tests each injection once across five folds. The original three-fold option uses one injection per service in each split.

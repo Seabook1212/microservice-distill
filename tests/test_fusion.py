@@ -3,6 +3,7 @@ from types import SimpleNamespace
 import pytest
 
 from scripts.compare_local_graph import FUSION_BASELINES, FUSION_MODELS, edge_models, fusion_source, validate_edges
+from scripts.compare_teacher import STAGE, variants
 from scripts.fusion_report import FOLDS, validation_table
 from teacher.data import dump
 
@@ -31,9 +32,13 @@ def test_fusion_sources_require_matching_de_unless_retraining(tmp_path, monkeypa
         fusion_source(args)
 
 
-@pytest.mark.parametrize('stage,sweep', [('fusion', False), ('edge', False), ('edge', True)])
+@pytest.mark.parametrize('stage,sweep', [('fusion', False), ('edge', False), ('edge', True), (STAGE, False)])
 def test_validation_screen_balances_apps_without_test_reports(tmp_path, stage, sweep):
     models = FUSION_MODELS if stage == 'fusion' else edge_models(sweep)
+    extra = {}
+    if stage == STAGE:
+        models = variants(20)
+        extra = dict(models=models)
     baseline = 'D-concat' if stage == 'fusion' else 'D0'
     paths = []
     for app, folds in FOLDS.items():
@@ -50,7 +55,7 @@ def test_validation_screen_balances_apps_without_test_reports(tmp_path, stage, s
                 score = .8 if model == baseline else (.6 if app == 're2ob' else .87)
                 dump(output / 'selection.json', dict(validation_gated_top1=score,
                                                      validation_gated_mrr=.9, validation_f1=fold / 5))
-    _, rows = validation_table(paths, stage=stage, edge_sweep=sweep)
+    _, rows = validation_table(paths, stage=stage, edge_sweep=sweep, **extra)
     assert rows[0]['model'] == baseline
     assert {r['model'] for r in rows} == set(models)
     assert rows[1]['macro_validation_gated_top1'] == pytest.approx(.78)
@@ -59,10 +64,10 @@ def test_validation_screen_balances_apps_without_test_reports(tmp_path, stage, s
     assert rows[1]['re2ob_validation_f1_std'] is None
     dump(root / 'settings.json', dict(cfg, epochs=1))
     with pytest.raises(ValueError, match='must match'):
-        validation_table(paths, stage=stage, edge_sweep=sweep)
+        validation_table(paths, stage=stage, edge_sweep=sweep, **extra)
     dump(root / 'settings.json', dict(cfg, limit_per_group=4))
     with pytest.raises(ValueError, match='Expected one full'):
-        validation_table(paths, stage=stage, edge_sweep=sweep)
+        validation_table(paths, stage=stage, edge_sweep=sweep, **extra)
 
 
 def test_edge_experiment_requires_sequences_and_valid_audit(tmp_path):

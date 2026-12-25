@@ -11,8 +11,9 @@ FOLDS = {'sn': [1, 2, 3, 4, 5], 'tt': [1, 2, 3, 4, 5], 're2ob': [1]}
 METRICS = ('validation_gated_top1', 'validation_gated_mrr', 'validation_f1')
 
 
-def validation_table(paths, *, stage='fusion', edge_sweep=False):
-    models = edge_models(edge_sweep) if stage == 'edge' else FUSION_MODELS
+def validation_table(paths, *, stage='fusion', edge_sweep=False, models=None):
+    if models is None:
+        models = edge_models(edge_sweep) if stage == 'edge' else FUSION_MODELS
     runs = {}
     protocols = set()
     for app, folds in FOLDS.items():
@@ -27,12 +28,12 @@ def validation_table(paths, *, stage='fusion', edge_sweep=False):
             if all((path / f'fold-{fold}' / model / 'selection.json').is_file()
                    for fold in folds for model in models):
                 matches.append(path)
-                protocols.add((cfg['epochs'], cfg['batch_size'], cfg['min_validation_f1']))
+                protocols.add((cfg['epochs'], cfg['batch_size'], cfg['min_validation_f1'], cfg.get('clip_bound')))
         if len(matches) != 1:
             raise ValueError(f'Expected one full {app} {stage} run. Found {matches}. Specify three run directories.')
         runs[app] = matches[0]
     if len(protocols) != 1:
-        raise ValueError('Training epochs, batch size and validation F1 floor must match across applications')
+        raise ValueError('Training epochs, batch size, validation F1 floor and clip bound must match across applications')
 
     rows = []
     for model in models:

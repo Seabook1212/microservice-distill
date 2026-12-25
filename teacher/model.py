@@ -1,3 +1,5 @@
+import math
+
 import torch
 from torch import nn
 from torch.nn import functional as F
@@ -5,6 +7,7 @@ from torch_geometric.nn import GATv2Conv, Linear, global_mean_pool, global_max_p
 
 from .edge_gru import EdgeGRU
 from .graph_encoders import DSNN, Dune, GDT
+from .shortcut import SHORTCUT_DIM, STATS_PER_KPI, window_statistics
 from .temporal import MambaSL, TemporalTransformer
 
 TEMPORAL_ENCODERS = ('gru', 'mambasl', 'transformer')
@@ -26,7 +29,8 @@ def channel_gate(hidden):
 class Teacher(nn.Module):
     def __init__(self, node_dim, edge_dim, hidden=64, layers=2, heads=4, dropout=.1,
                  context_localization=False, temporal_encoder='gru', graph_encoder='gatv2',
-                 temporal_options=None, graph_options=None, edge_gru_hidden=0, localization_mode='graph'):
+                 temporal_options=None, graph_options=None, edge_gru_hidden=0, localization_mode='graph',
+                 input_clip=0., kpi_width=0, node_mlp=False, statistical_shortcut=False, kpi_available=None):
         super().__init__()
         if temporal_encoder not in TEMPORAL_ENCODERS or graph_encoder not in GRAPH_ENCODERS:
             raise ValueError(f'Unknown Teacher encoders: {temporal_encoder}, {graph_encoder}')
@@ -34,6 +38,22 @@ class Teacher(nn.Module):
             raise ValueError('edge_gru_hidden must be a nonnegative integer')
         if edge_gru_hidden and graph_encoder != 'gatv2':
             raise ValueError('Edge GRU requires graph_encoder=gatv2')
+        if not math.isfinite(input_clip) or input_clip < 0:
+            raise ValueError('input_clip must be finite and nonnegative')
+        if input_clip and temporal_encoder != 'gru':
+            raise ValueError('Input clipping requires the GRU encoder')
+        if (node_mlp or statistical_shortcut) and localization_mode != 'concat':
+            raise ValueError('Node MLP and statistical shortcut require localization_mode=concat')
+        if (input_clip or statistical_shortcut) and (
+                type(kpi_width) is not int or node_dim % 2 or not 0 < kpi_width <= node_dim // 2):
+            raise ValueError('Expected kpi_width and paired feature/mask channels')
+        self.input_clip = input_clip
+        self.kpi_width = kpi_width
+        # Stored in model_config so restored Teachers use the training fold's coverage.
+        available = None if kpi_available is None else torch.as_tensor(kpi_available, dtype=torch.bool)
+        if available is not None and (available.ndim != 2 or available.shape[1] != kpi_width):
+            raise ValueError('Expected kpi_available with shape [services, kpi_width]')
+        self.register_buffer('kpi_available', available, persistent=False)
         self.temporal_encoder = temporal_encoder
         if localization_mode not in LOCALIZATION_MODES:
             raise ValueError(f'Unknown localization mode: {localization_mode}')
@@ -74,6 +94,23 @@ class Teacher(nn.Module):
                 self.local_gate = channel_gate(hidden)
             if localization_mode in DUAL_GATE_MODES:
                 self.graph_gate = channel_gate(hidden)
+        self.node_mlp = self.shortcut = None
+        if node_mlp:
+            with torch.random.fork_rng(devices=[]):
+                self.node_mlp = nn.Sequential(nn.Linear(hidden, hidden), nn.ReLU(),
+                                              nn.Linear(hidden, hidden))
+        if statistical_shortcut:
+            with torch.random.fork_rng(devices=[]), torch.no_grad():
+                self.shortcut = nn.Sequential(nn.Linear(STATS_PER_KPI * kpi_width, SHORTCUT_DIM),
+                                              nn.ReLU())
+                # Keep D0's node, mean and max columns identical at initialization.
+                blocks = 3 if context_localization else 1
+                old = self.localization[0]
+                expanded = nn.Linear(blocks * (2 * hidden + SHORTCUT_DIM), old.out_features)
+                expanded.weight.view(old.out_features, blocks, -1)[:, :, :2 * hidden].copy_(
+                    old.weight.view(old.out_features, blocks, -1))
+                expanded.bias.copy_(old.bias)
+                self.localization[0] = expanded
         self.edge_gru = None
         if edge_gru_hidden:
             # Initialize the entire baseline first. Preserve its weights and the
@@ -87,16 +124,22 @@ class Teacher(nn.Module):
                     gat.lin_edge = expanded
                     gat.edge_dim = edge_dim + edge_gru_hidden
 
+    def gru_input(self, x):
+        if not self.input_clip:
+            return x
+        k = self.kpi_width
+        return torch.cat([x[..., :k].clamp(-self.input_clip, self.input_clip), x[..., k:]], dim=-1)
+
     def step(self, time_slice, hidden=None):
         """[N,F], [1,N,D] -> [N,D], [1,N,D]. Caller owns reset/history."""
         if self.temporal_encoder != 'gru':
             raise ValueError('Teacher.step is available for GRU only')
-        value,state=self.gru(self.project(time_slice).unsqueeze(1),hidden)
+        value,state=self.gru(self.project(self.gru_input(time_slice)).unsqueeze(1),hidden)
         return value[:,0],state
 
     def forward(self, batch):
         if self.temporal_encoder == 'gru':
-            _, state = self.gru(self.project(batch.x))
+            _, state = self.gru(self.project(self.gru_input(batch.x)))
             local = state[0]
         else:
             valid = getattr(batch, 'time_valid', None)
@@ -121,7 +164,10 @@ class Teacher(nn.Module):
         if self.localization_mode == 'local':
             features = local
         elif self.localization_mode == 'concat':
-            features = torch.cat([local, h], dim=-1)
+            parts = [self.node_mlp(local) if self.node_mlp is not None else local, h]
+            if self.shortcut is not None:
+                parts.append(self.shortcut(window_statistics(batch, self.kpi_width, self.kpi_available)))
+            features = torch.cat(parts, dim=-1)
         elif self.localization_mode in GATED_MODES:
             pair = torch.cat([local, h], dim=-1)
             local_gate = self.local_gate(pair)

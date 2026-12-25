@@ -123,7 +123,7 @@ def run_cli(log, *args):
     return time.perf_counter() - start
 
 
-def verify_model(path, mode, meta, args, edge_width=0):
+def verify_model(path, mode, meta, args, edge_width=0, switches=None):
     state = torch.load(path / 'model/best.pt', map_location='cpu', weights_only=False)
     cfg, model = state['config'], state['model_config']
     history = read(path / 'model/history.json')
@@ -141,6 +141,8 @@ def verify_model(path, mode, meta, args, edge_width=0):
           or model['layers'] != 2 or model['heads'] != 4 or model['dropout'] != .1
           or cfg.get('static_topology', False) != (args.app == 'tt')):
         raise ValueError(f'Unexpected Teacher configuration in {path}')
+    if switches is not None and any(model.get(k) != v for k, v in switches.items()):
+        raise ValueError(f'Unexpected Teacher switches in {path}')
     return state['validation']
 
 
@@ -159,7 +161,7 @@ def validate_edges(root, cache, meta):
     return report['edge_sequence_coverage']['test']
 
 
-def run_fold(out, source, fold, args, models):
+def run_fold(out, source, fold, args, models, *, variants=None):
     root = out / f'fold-{fold}'
     root.mkdir(exist_ok=bool(args.resume))
     is_ob = args.app == 're2ob'
@@ -206,16 +208,19 @@ def run_fold(out, source, fold, args, models):
     for name in models:
         run = root / name
         run.mkdir(exist_ok=bool(args.resume))
-        mode = 'concat' if edge else name.split('-')[1]
+        switches = variants[name] if variants is not None else None
+        mode = 'concat' if edge or switches is not None else name.split('-')[1]
         width = EDGE_WIDTHS[name] if edge else 0
         student = mode == 'student'
         trained = run
         if source and fusion and not args.retrain_de and name in FUSION_BASELINES:
             trained = prior / name
-        elif source and not fusion and not args.retrain_ab and name in BASELINES:
+        elif source and not fusion and name in BASELINES and not args.retrain_ab:
             trained = prepared / BASELINES[name]
         reuse = trained != run
         if args.resume and (run / 'test.seconds').is_file():
+            if switches is not None:
+                verify_model(trained, mode, meta, args, width, switches)
             print(f'Fold {fold} {name} already evaluated', flush=True)
             continue
         print(f'Fold {fold} {name} ({"reuse" if reuse else "train"})', flush=True)
@@ -233,14 +238,21 @@ def run_fold(out, source, fold, args, models):
                                   '--config', 'configs/student_supervised.json')
             else:
                 static = ['--static-topology'] if args.app == 'tt' else []
+                if switches is not None:
+                    train.extend(['--input-clip', switches['input_clip'],
+                                  '--node-mlp' if switches['node_mlp'] else '--no-node-mlp',
+                                  '--statistical-shortcut' if switches['statistical_shortcut']
+                                  else '--no-statistical-shortcut'])
                 seconds = run_cli(run / 'train.log', 'teacher.cli', 'train', *train, '--config', config,
                                   '--temporal-encoder', 'gru', '--graph-encoder', 'gatv2', '--seed', 42,
                                   '--edge-gru-hidden', width, '--localization-mode', mode, *static)
         (run / 'train.seconds').write_text(str(seconds))
-        val = verify_model(trained, mode, meta, args, width)
+        val = verify_model(trained, mode, meta, args, width, switches)
         selection = dict(validation_f1=val['f1'], validation_gated_mrr=val['gated_mrr'],
                          reused_checkpoint=reuse, checkpoint=str(trained / 'model/best.pt'))
-        if fusion or edge:
+        if switches is not None:
+            selection.update(switches)
+        if fusion or edge or switches is not None:
             selection['validation_gated_top1'] = val['gated_top1']
         if edge:
             selection.update(edge_gru_hidden=width, with_calls=coverage['with_calls'],
