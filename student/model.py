@@ -1,3 +1,5 @@
+import math
+
 import torch
 from torch import nn
 from torch_geometric.nn import global_mean_pool, global_max_pool
@@ -18,8 +20,15 @@ def pool_context(h, membership, valid, windows):
 
 class Student(nn.Module):
     """Node sequences only. No graph, pair features, or Teacher dependency."""
-    def __init__(self, node_dim, hidden=64, output_dim=64, context_localization=False):
+    def __init__(self, node_dim, hidden=64, output_dim=64, context_localization=False,
+                 input_clip=0., kpi_width=0):
         super().__init__()
+        if not math.isfinite(input_clip) or input_clip < 0:
+            raise ValueError('input_clip must be finite and nonnegative')
+        if input_clip and (type(kpi_width) is not int or node_dim % 2 or not 0 < kpi_width <= node_dim // 2):
+            raise ValueError('Expected kpi_width and paired feature/mask channels')
+        self.input_clip = input_clip
+        self.kpi_width = kpi_width
         self.project = nn.Sequential(nn.Linear(node_dim, hidden), nn.ReLU())
         self.gru = nn.GRU(hidden, hidden, batch_first=True)
         self.refine = nn.Sequential(nn.Linear(hidden, output_dim), nn.ReLU(),
@@ -31,8 +40,15 @@ class Student(nn.Module):
         self.localization = nn.Sequential(nn.Linear(localization_dim, max(1, output_dim // 2)),
                                           nn.ReLU(), nn.Linear(max(1, output_dim // 2), 1))
 
+    def gru_input(self, x):
+        # Leave the shared input intact for the Teacher's unclipped statistics.
+        if not self.input_clip:
+            return x
+        k = self.kpi_width
+        return torch.cat([x[..., :k].clamp(-self.input_clip, self.input_clip), x[..., k:]], dim=-1)
+
     def step(self, time_slice, hidden=None):
-        value, state = self.gru(self.project(time_slice).unsqueeze(1), hidden)
+        value, state = self.gru(self.project(self.gru_input(time_slice)).unsqueeze(1), hidden)
         return value[:, 0], state
 
     def forward(self, x, node_to_window, valid_node=None, *, temporal_steps=()):
@@ -46,7 +62,7 @@ class Student(nn.Module):
         counts = torch.bincount(node_to_window[valid_node], minlength=windows)
         if (counts == 0).any():
             raise ValueError('Every window must contain at least one valid node')
-        sequence, state = self.gru(self.project(x))  # Reset state for every fixed window.
+        sequence, state = self.gru(self.project(self.gru_input(x)))  # Reset state for every fixed window.
         local = state[0]
         h = self.refine(local)  # Feature dimension only; never mixes services.
         pooled = pool_context(h, node_to_window, valid_node, windows)

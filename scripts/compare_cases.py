@@ -130,9 +130,11 @@ def commands(name, app, root, prepared, args):
 
 
 def run_model(name, app, root, prepared, args):
-    run = root / MODELS[name]
+    run_phases(root / MODELS[name], f'{app} {root.name} {name}', *commands(name, app, root, prepared, args))
+
+
+def run_phases(run, label, train, test):
     run.mkdir(parents=True, exist_ok=True)
-    train, test = commands(name, app, root, prepared, args)
     for phase, command in [('train', train), ('test', test)]:
         marker = run / f'{phase}.seconds'
         directory = run / ('model' if phase == 'train' else 'results')
@@ -141,7 +143,7 @@ def run_model(name, app, root, prepared, args):
             if not all((directory / file).is_file() for file in files):
                 raise ValueError(f'Completed {phase} has missing files in {directory}')
             continue
-        print(f'{app} {root.name} {name} {phase}', flush=True)
+        print(f'{label} {phase}', flush=True)
         # Some baselines reject an existing best.pt after an interrupted epoch.
         log = run / f'{phase}.log'
         archive_interrupted(directory, log)

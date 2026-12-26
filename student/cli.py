@@ -88,6 +88,14 @@ def train(args):
     seed = cfg.get('seed', 42)
     torch.manual_seed(seed); random.seed(seed); np.random.seed(seed)
     nodes = NodeDataset(args.nodes, 'train'); val = NodeDataset(args.nodes, 'val')
+    model_cfg = dict(node_dim=nodes[0].x.shape[-1], **cfg.get('model', {}))
+    if getattr(args, 'input_clip', None) is not None:
+        model_cfg['input_clip'] = args.input_clip
+    if model_cfg.get('input_clip', 0):
+        width = NodeNormalizer(nodes.meta).kpi_width
+        if not width:
+            raise ValueError('Student input clipping requires service-zscore normalization')
+        model_cfg['kpi_width'] = width
     if temporal_weight:
         temporal.validate_steps(steps, nodes.meta['config']['window_seconds'] // nodes.meta['config']['slice_seconds'])
     if args.cache:
@@ -114,7 +122,6 @@ def train(args):
         before = parameter_digest(teacher)
     else:
         ds = nodes
-    model_cfg = dict(node_dim=nodes[0].x.shape[-1], **cfg.get('model', {}))
     model_cfg.setdefault('hidden', 64)
     model_cfg.setdefault('output_dim', teacher_state.get('model_config', {}).get('hidden', 64))
     if args.context_localization:
@@ -201,6 +208,7 @@ def train(args):
     dump(out / 'history.json', history)
     dump(out / 'training_audit.json', dict(teacher_used=kd, teacher_unchanged=unchanged,
                                          training_seconds=training_seconds, prefix_seconds=prefix_seconds,
+                                         input_clip=model.input_clip, kpi_width=model.kpi_width,
                                          temporal_mode=temporal_mode, temporal_steps=steps, lambda_temporal=temporal_weight,
                                          influence=mode, influence_strength=strength,
                                          teacher_digest=before, optimizer_updates=updates, device=str(device)))
@@ -219,7 +227,7 @@ def evaluate(args):
                   event_recall=len(detected)/len(events) if events else None,
                   forward_seconds=elapsed, parameters=sum(p.numel() for p in model.parameters()),
                   batch_size=batch_size, device=str(device),
-                  checkpoint_epoch=state['epoch'],
+                  checkpoint_epoch=state['epoch'], input_clip=model.input_clip, kpi_width=model.kpi_width,
                   smoke_limit_per_group=ds.meta['smoke_limit_per_group'], protocol=ds.meta['config'].get('protocol', 'run'),
                   split_strategy=ds.meta['config'].get('split_strategy'),
                   kpi_normalization=ds.meta['config'].get('kpi_normalization', 'global-log1p'),
@@ -282,6 +290,7 @@ def main():
     p.add_argument('--cache'); p.add_argument('--nodes')
     p.add_argument('--output', required=True); p.add_argument('--checkpoint'); p.add_argument('--teacher-checkpoint')
     p.add_argument('--epochs', type=int); p.add_argument('--batch-size', type=int)
+    p.add_argument('--input-clip', type=float, help='Clip only service-zscore KPI inputs to +/- this bound (0 disables)')
     p.add_argument('--influence', choices=influence.MODES, help='Training-only weighting of P and R')
     p.add_argument('--influence-strength', type=float, help='Nonnegative strength, zero restores uniform weights')
     p.add_argument('--temporal-mode', choices=temporal.MODES, help='Within-window distillation: off, state (A) or delta (B)')
@@ -296,6 +305,11 @@ def main():
     p.add_argument('--input'); p.add_argument('--top-k', type=int, default=5)
     p.add_argument('--unnormalized', action='store_true', help='Input uses the checkpoint cache representation before z-score normalization')
     args = p.parse_args()
+    if args.input_clip is not None:
+        if args.command != 'train':
+            p.error('--input-clip only applies to train; inference uses the checkpoint')
+        if not np.isfinite(args.input_clip) or args.input_clip < 0:
+            p.error('--input-clip must be finite and nonnegative')
     if args.command != 'train' and any(v is not None for v in (
             args.temporal_mode, args.temporal_steps, args.lambda_temporal, args.temporal_cache, args.data_root)):
         p.error('Temporal distillation options only apply to train')

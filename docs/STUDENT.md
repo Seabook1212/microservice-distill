@@ -233,3 +233,21 @@ Inference returns window anomaly probabilities, alerts, full candidate rankings 
 Repeat `--student name=checkpoint` for individual ablations. The comparison checks matching test windows/features and reports quality, saved per-model thresholds, parameter counts, and p50/p95 latency in milliseconds per batch on the same hardware. Each batch/model is warmed before repeated measurements, with CUDA synchronization before/after timing. Default batch size is one; if changed, the final batch may be smaller. Input transfer and disk loading are excluded. Student timing uses node-only batches, while Teacher timing includes GAT inference on prepared graphs. Run comparisons without concurrent training workloads.
 
 The repository has offline telemetry preprocessing but no complete online telemetry-to-window entry point. Consequently, this benchmark does not claim end-to-end latency, preprocessing savings, or a measured graph-construction speedup. Both models still require service-level telemetry aggregation. Real-data short-run results and unrun experiments are documented in `reports/STUDENT_SMOKE_REPORT.md`.
+
+## Paired Student clipping experiment
+
+Run from the repository root. Supply a completed `scripts.compare_teacher` run that used a `scripts.compare_cases` source with node exports and supervised results. The runner follows the saved source path and reuses each fold's frozen `clip-mlp-stats` checkpoint.
+
+```bash
+.venv/bin/python -u -m scripts.compare_student_clip all \
+  --device cuda --teacher-run artifacts/all-teacher-enhancements.RUN_ID \
+  --epochs 20 --batch-size 16
+```
+
+Use `sn`, `tt` or `re2ob` for a single dataset. Use `--check-only` for a preflight check. Limited Teacher runs require `--smoke` and use fold 1. Repeat the original command with `--resume artifacts/all-student-clip.RUN_ID` to skip completed training and evaluation phases. An interrupted training phase restarts from its first epoch.
+
+Both Students retain the context-aware localization head and apply the Teacher's clip bound to normalized KPI channels before projection. The Student has no statistics branch. Only the LCR run uses a frozen Teacher during training. The Teacher's statistics can influence its localization logits. The context and relation targets use the graph encoder output. This comparison measures the combined effect of LCR.
+
+The runner writes `summary.csv`, `comparison.csv` and per-fold `paired_deltas.csv`. A positive `lcr_gated_top1_delta_pp` means LCR improved gated Top-1 over clipped supervision. A positive `clip_gated_top1_delta_pp` means clipped supervision improved over the previous unclipped supervised result. Historical scores stay blank for a different training budget or device. Per-dataset `fault_deltas.csv` compares LCR to clipped supervision by fault type.
+
+For standalone training, `student.cli train --input-clip 20` enables clipping on `service-zscore` caches. The default is off. The checkpoint stores the bound and the KPI channel count for evaluation, inference and incremental GRU steps.
