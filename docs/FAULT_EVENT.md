@@ -41,6 +41,8 @@ The runner executes sequentially on one device. Five TT folds, five SN folds and
 
 Use the same D0 Teacher for all three datasets. The GRU encodes each service and GATv2 uses window-level call statistics with Edge GRU disabled. The localization head concatenates local and graph states with window context. Detection reads the graph states. Only TT adds static edges. Teacher inputs retain service-wise KPI z-scores and log-level counts.
 
+For the [eight-model RE2-OB rotation](RE2OB.md#three-fold-comparison-of-eight-models), use `scripts.compare_cases re2ob --three-fold`. The following nine-model comparison keeps one fixed RE2-OB split.
+
 Each fold trains D0, three Students, Eadro, MODIFy, ART, STAR and OrEdge. The Students share the same node export, architecture, seed and context head.
 
 | Student | Training objective |

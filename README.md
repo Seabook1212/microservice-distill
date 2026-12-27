@@ -248,9 +248,14 @@ See the [TVDiag TT/SN adaptation](tvdiag/README.md) for Jaeger instance graphs, 
 
 ## RCAEval RE2-OB comparison
 
-See [the Online Boutique adapter and server commands](docs/RE2OB.md) to run
-Teacher, both Students, Eadro, MODIFy and ART on a shared, case-stratified
-RE2-OB window manifest.
+Run the eight-model comparison on three rotations of the 90 RE2-OB cases.
+
+```bash
+.venv/bin/python -u -m scripts.compare_cases re2ob --three-fold --device cuda
+```
+
+See [the Online Boutique adapter and server commands](docs/RE2OB.md) for
+the split design, results, resuming and earlier single-split experiments.
 
 ## STAR baseline
 

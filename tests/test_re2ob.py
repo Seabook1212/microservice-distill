@@ -55,6 +55,8 @@ def test_local_graph_case_cache_and_event_audit(tmp_path, monkeypatch):
         check(tmp_path, source, 're2ob', 1, 0)
     with pytest.raises(ValueError, match='single fixed'):
         check(tmp_path, source, 're2ob', 2, 0, teacher_only=True)
+    with pytest.raises(ValueError, match='seed and fold'):
+        re2ob_events(dict(meta, config=dict(cfg, re2ob_fold=1)), cases, rows)
     broken = deepcopy(cases)
     broken[runs[-1]['name']][0] = ('train', 1320, 1499)
     with pytest.raises(ValueError, match='case intervals'):
@@ -90,6 +92,10 @@ def test_case_balanced_splits_and_window_boundaries(tmp_path):
             else:
                 assert row['end'] < run['inject']
                 assert row['target'] == -1 and not row['event_ids']
+    rotated = [re2ob.discover(dict(cfg, re2ob_fold=i)) for i in (1, 2, 3)]
+    assert rotated[0] == runs
+    for run in runs:
+        assert {r['split'] for fold in rotated for r in fold if r['name'] == run['name']} == {'train', 'val', 'test'}
     repeated, _, _ = re2ob.plan_windows(re2ob.discover(cfg), list(re2ob.SERVICES), cfg, 0)
     assert window_identity(r for rows in windows.values() for r in rows) == window_identity(
         r for rows in repeated.values() for r in rows)
@@ -121,3 +127,21 @@ def test_trace_parent_completion_alias_and_dynamic_feature_layout(tmp_path):
     assert graph.x[1, -1, names.index('in_count')] > 0
     assert graph.edge_attr[0, 4:8].tolist() == [1., 1., 1., 1.]
     assert re2ob.span_status('') == (None, None)
+
+
+def test_re2ob_rotation_preserves_original_shuffle_and_group_balance():
+    groups = [[f're2ob_{service}_{fault}_{i}' for i in (1, 2, 3)]
+              for fault in ('cpu', 'loss') for service in ('adservice', 'frontend')]
+    names = [name for group in groups for name in group]
+    folds = [re2ob.case_roles(reversed(names), 42, fold) for fold in (1, 2, 3)]
+    # Seed 42 originally assigned repetition 2 to training for the first pair.
+    assert [fold[names[1]] for fold in folds] == ['train', 'test', 'val']
+    for group in groups:
+        for fold in folds:
+            assert {fold[name] for name in group} == {'train', 'val', 'test'}
+    for name in names:
+        assert {fold[name] for fold in folds} == {'train', 'val', 'test'}
+    with pytest.raises(ValueError, match='fold'):
+        re2ob.case_roles(names, 42, 4)
+    with pytest.raises(ValueError, match='three repetitions'):
+        re2ob.case_roles(names[:-1], 42, 1)

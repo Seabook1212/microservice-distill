@@ -235,6 +235,7 @@ def evaluate(args,device):
 def main():
     p=argparse.ArgumentParser();p.add_argument('command',choices=['preprocess','train','evaluate','calibrate']);p.add_argument('--config');p.add_argument('--data-root');p.add_argument('--cache',required=True);p.add_argument('--output',default='artifacts/model');p.add_argument('--checkpoint');p.add_argument('--limit-per-group',type=int,default=0);p.add_argument('--epochs',type=int);p.add_argument('--device',default='auto',choices=['auto','cpu','cuda']);p.add_argument('--split',default='test',choices=['train','val','test']);p.add_argument('--top-k',type=int,default=5)
     p.add_argument('--protocol', choices=['run', 'eadro', 're2ob'], help='Window and split protocol for preprocessing')
+    p.add_argument('--re2ob-fold', type=int, choices=(1, 2, 3), help='RE2-OB case rotation for preprocessing')
     p.add_argument('--re2ob-smoke-groups', type=int, help='Limit RE2-OB to this many service/fault groups')
     p.add_argument('--split-policy', choices=['upstream-random', 'fault-event'],
                    help='TT/SN Eadro windows with shuffled windows or whole fault events')
@@ -288,6 +289,10 @@ def main():
             p.error('calibrate requires --max-validation-fpr between 0 and 1')
     cfg=json.loads(Path(args.config).read_text()) if args.config else None
     if args.data_root:cfg['data_root']=args.data_root
+    if args.re2ob_fold is not None:
+        if args.command != 'preprocess' or not cfg or cfg['app'] != 'RE2OB':
+            p.error('--re2ob-fold requires preprocessing an RE2-OB config')
+        cfg['re2ob_fold'] = args.re2ob_fold
     if args.command == 'preprocess':
         if args.event_ratio is not None:
             cfg['event_ratio'] = args.event_ratio

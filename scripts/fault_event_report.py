@@ -59,6 +59,10 @@ def re2ob_events(meta, cases, rows):
                          meta=dict(start=low, end=high, faults=[dict(name=service)])))
     if not groups or any(sorted(v) != ['test', 'train', 'val'] for v in groups.values()):
         raise ValueError('Expected one RE2-OB repetition per service/fault pair per split')
+    if 're2ob_fold' in cfg:
+        expected = re2ob.case_roles(cases, cfg['seed'], cfg['re2ob_fold'])
+        if any(expected[r['name']] != r['split'] for r in runs):
+            raise ValueError('RE2-OB cases differ from the requested seed and fold')
     if not cfg.get('re2ob_smoke_groups') and len(groups) != 30:
         raise ValueError('Full RE2-OB comparison requires all 30 service/fault pairs')
     runs.sort(key=lambda r: r['meta']['start'])
@@ -82,8 +86,8 @@ def check(root, prepared, app, fold, limit, ratio=EQUAL, *, teacher_only=False):
             or cfg['kpi_normalization'] != 'service-zscore' or cfg['log_features'] != 'levels'):
         raise ValueError('Expected the requested application, feature settings and window limit')
     if is_ob:
-        if fold != 1 or ratio != EQUAL:
-            raise ValueError('Use the single fixed RE2-OB case split')
+        if fold != cfg.get('re2ob_fold', 1) or ratio != EQUAL:
+            raise ValueError('RE2-OB fold mismatch (legacy caches contain a single fixed split)')
     elif (cfg.get('split_strategy') != STRATEGY or cfg['event_fold'] != fold
           or cfg.get('event_ratio', EQUAL) != ratio):
         raise ValueError('Expected the requested fault-event fold and ratio')
@@ -96,6 +100,7 @@ def check(root, prepared, app, fold, limit, ratio=EQUAL, *, teacher_only=False):
         if (other['split_policy'] != (re2ob.POLICY if is_ob else POLICY)
                 or other['app'] != cfg['app'] or other['services'] != meta['services']
                 or other['smoke_limit_per_group'] != limit
+                or (is_ob and other.get('config', {}).get('re2ob_fold', 1) != fold)
                 or (not is_ob and (other['config']['event_fold'] != fold
                                     or other['config'].get('event_ratio', EQUAL) != ratio
                                     or other['event_assignments'] != meta['event_assignments']))
@@ -273,6 +278,11 @@ def summary(out, models=MODELS, *, baseline=None):
     for name in models:
         group = [r for r in rows if r['model'] == name]
         entry = dict(model=name, event_ratio=ratio, folds=len(group), test_events=len(tested))
+        if 'variant' in group[0]:
+            variants = {r['variant'] for r in group}
+            if len(variants) != 1:
+                raise ValueError(f'Model variant differs across folds for {name}')
+            entry['variant'] = group[0]['variant']
         if 'parameters' in group[0]:
             sizes = [int(r['parameters']) for r in group]
             entry.update(parameters_min=min(sizes), parameters_max=max(sizes))

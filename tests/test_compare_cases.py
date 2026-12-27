@@ -94,12 +94,13 @@ def test_failed_model_keeps_independent_runs_and_blocks_summary(tmp_path, monkey
     assert not (tmp_path / 'tt/summary.csv').exists()
 
 
-def test_all_case_schedule_and_resume_settings(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(sys, 'argv', ['compare_cases', 'all'])
+def stub_schedule(monkeypatch, variant):
     runs = []
 
     def prepare(root, app, fold, args):
+        if args.three_fold:
+            order = ['train', 'val', 'test']
+            cases.write_csv(root / 'events.csv', [dict(event_id=i, split=order[(i-fold) % 3]) for i in range(3)])
         return root, cases.EQUAL if app == 're2ob' else cases.HOLDOUT, {}
 
     def summarize(directory, models):
@@ -107,8 +108,9 @@ def test_all_case_schedule_and_resume_settings(tmp_path, monkeypatch):
         metrics = dict.fromkeys(('validation_f1', 'validation_gated_top1', 'validation_gated_mrr',
                                  'f1', 'top1', 'gated_top3', 'gated_top5'), .75)
         cases.write_csv(directory / 'comparison.csv', [
-            dict(app=a, fold=f, model=m, relation_pairs_per_epoch=10, relation_mean_abs_weight_change=.1,
-                 gated_top1=.8 if m == cases.TOPOLOGY else .75, gated_mrr=.85 if m == cases.TOPOLOGY else .9,
+            dict(app=a, fold=f, model=m, variant=cases.CLIP_VARIANTS.get(m, m),
+                 relation_pairs_per_epoch=10, relation_mean_abs_weight_change=.1,
+                 gated_top1=.8 if m == variant else .75, gated_mrr=.85 if m == variant else .9,
                  **metrics) for a, f, m in runs if a == directory.name])
 
     monkeypatch.setattr(cases, 'prepare', prepare)
@@ -117,6 +119,13 @@ def test_all_case_schedule_and_resume_settings(tmp_path, monkeypatch):
     monkeypatch.setattr(cases, 'record_selection', lambda *_: None)
     monkeypatch.setattr(cases, 'collect', lambda *args, **kwargs: None)
     monkeypatch.setattr(cases, 'summary', summarize)
+    return runs
+
+
+def test_all_case_schedule_and_resume_settings(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, 'argv', ['compare_cases', 'all'])
+    runs = stub_schedule(monkeypatch, cases.TOPOLOGY)
     cases.main()
     assert len(runs) == len(set(runs)) == 99
     assert len(cases.BASE_MODELS) == 8
@@ -134,3 +143,62 @@ def test_all_case_schedule_and_resume_settings(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, 'argv', ['compare_cases', 'all', '--resume', str(out), '--epochs', '3'])
     with pytest.raises(SystemExit):
         cases.main()
+
+
+def test_re2ob_three_fold_models_use_same_fold_teacher_and_nodes(tmp_path):
+    args = SimpleNamespace(device='cpu', batch_size=16, epochs=20, modify_lr=.001, three_fold=True)
+    root = tmp_path / 'fold-2'
+    commands = {m: cases.commands(m, 're2ob', root, root, args)[0] for m in cases.BASE_MODELS}
+    teacher = commands['teacher']
+    assert '--node-mlp' in teacher and '--statistical-shortcut' in teacher
+    assert option(teacher, '--input-clip') == 20
+    assert '--static-topology' not in teacher
+    assert option(commands[cases.LCR], '--teacher-checkpoint') == root / 'teacher/model/best.pt'
+    assert '--teacher-checkpoint' not in commands['student-supervised']
+    for name in (cases.LCR, 'student-supervised'):
+        train = commands[name]
+        assert option(train, '--nodes') == root / 'students/nodes'
+        assert option(train, '--input-clip') == 20
+        assert option(train, '--influence') == 'off'
+        assert '--node-mlp' not in train and '--statistical-shortcut' not in train
+
+
+def test_re2ob_rotation_audits_all_roles(tmp_path):
+    def save(fold, roles):
+        root = tmp_path / f'fold-{fold}'
+        root.mkdir(exist_ok=True)
+        cases.write_csv(root / 'events.csv', [dict(event_id=i, split=r) for i, r in enumerate(roles)])
+
+    save(1, ['train', 'val', 'test'])
+    save(2, ['val', 'test', 'train'])
+    save(3, ['test', 'train', 'val'])
+    cases.audit_rotation(tmp_path)
+    with (tmp_path / 'case_rotation.csv').open() as stream:
+        assert len(list(csv.DictReader(stream))) == 3
+    # Test partitions are still disjoint, but two cases repeat their training/validation roles.
+    save(3, ['test', 'val', 'train'])
+    with pytest.raises(ValueError, match='each role'):
+        cases.audit_rotation(tmp_path)
+
+
+@pytest.mark.parametrize('argv', [['tt'], ['re2ob', '--folds', '1'], ['re2ob', '--source', 'single']])
+def test_three_fold_rejects_partial_schedules_and_single_caches(monkeypatch, argv):
+    monkeypatch.setattr(sys, 'argv', ['compare_cases', '--three-fold', *argv])
+    with pytest.raises(SystemExit):
+        cases.main()
+
+
+def test_re2ob_three_fold_schedule_and_paired_deltas(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, 'argv', ['compare_cases', 're2ob', '--three-fold', '--device', 'cpu'])
+    runs = stub_schedule(monkeypatch, cases.LCR)
+    cases.main()
+    assert len(runs) == 24
+    assert set(runs) == {('re2ob', f'fold-{f}', m) for f in (1, 2, 3) for m in cases.BASE_MODELS}
+    out, = (tmp_path / 'artifacts').iterdir()
+    assert not (out / 'topology_deltas.csv').exists()
+    with (out / 'student_deltas.csv').open() as stream:
+        deltas = list(csv.DictReader(stream))
+    assert len(deltas) == 3
+    assert all(float(r['gated_top1_delta_pp']) == pytest.approx(5) for r in deltas)
+    assert all(float(r['gated_mrr_delta']) == pytest.approx(-.05) for r in deltas)

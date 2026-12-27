@@ -27,51 +27,63 @@ LOG_LEVEL = re.compile(
 )
 
 
+def case_roles(names, seed, fold, maximum=0):
+    """Keep the original shuffle in fold 1. Rotate complete cases, never windows."""
+    if type(fold) is not int or fold not in (1, 2, 3):
+        raise ValueError('RE2-OB fold must be 1, 2 or 3')
+    if type(maximum) is not int or maximum < 0:
+        raise ValueError('re2ob_smoke_groups must be a nonnegative integer')
+    groups = defaultdict(list)
+    for name in names:
+        match = CASE_NAME.fullmatch(name)
+        if not match or match[1] not in SERVICES:
+            raise ValueError(f'Unrecognized RE2-OB case: {name}')
+        groups[match[1], match[2]].append(name)
+    rng = random.Random(seed)
+    roles = {}
+    keys = sorted(groups, key=lambda group: (group[1], group[0]))
+    for service, fault in keys[:maximum or None]:
+        triple = sorted(groups[service, fault])
+        if len(set(triple)) != 3 or len(triple) != 3:
+            raise ValueError(f'Expected all three repetitions for {service}/{fault}')
+        rng.shuffle(triple)
+        offset = fold - 1
+        for split, name in zip(('train', 'val', 'test'), triple[offset:] + triple[:offset], strict=True):
+            roles[name] = split
+    return roles
+
+
 def discover(cfg):
     """Read case labels and telemetry bounds, keeping at most one case in memory."""
     root = Path(cfg['data_root'])
     horizon = cfg.get('re2ob_horizon_seconds', 180)
     if not isinstance(horizon, int) or horizon < cfg['window_seconds']:
         raise ValueError('re2ob_horizon_seconds must be an integer at least as long as the window')
-    groups = defaultdict(list)
-    for path in sorted(root.glob('re2ob_*')):
-        if not path.is_dir():
-            continue
-        match = CASE_NAME.fullmatch(path.name)
-        if match is None or match[1] not in SERVICES:
-            raise ValueError(f'Unrecognized RE2-OB case: {path}')
-        groups[match[1], match[2]].append(path)
-    if not groups:
+    names = (path.name for path in root.glob('re2ob_*') if path.is_dir())
+    roles = case_roles(names, cfg.get('seed', 42), cfg.get('re2ob_fold', 1), cfg.get('re2ob_smoke_groups', 0))
+    if not roles:
         raise FileNotFoundError(f'No re2ob_<service>_<fault>_<repetition> folders under {root}')
-    maximum = cfg.get('re2ob_smoke_groups', 0)
-    if not isinstance(maximum, int) or maximum < 0:
-        raise ValueError('re2ob_smoke_groups must be a nonnegative integer')
-    keys = sorted(groups, key=lambda group: (group[1], group[0]))
-    rng = random.Random(cfg.get('seed', 42))
     runs = []
-    for root_cause, fault in keys[:maximum or None]:
-        paths = groups[root_cause, fault].copy()
-        if len(paths) != 3:
-            raise ValueError(f'Expected all three repetitions for {root_cause}/{fault}')
-        rng.shuffle(paths)
-        for split, path in zip(('train', 'val', 'test'), paths, strict=True):
-            for name in ('inject_time.txt', 'metrics.json', 'logs.csv', 'traces.csv'):
-                if not (path / name).is_file():
-                    raise FileNotFoundError(path / name)
-            inject = int((path / 'inject_time.txt').read_text().strip())
-            records = json.loads((path / 'metrics.json').read_text())
-            series = [rows for name, rows in records.items()
-                      if name.partition('_')[0] in SERVICES and rows]
-            if not series:
-                raise ValueError(f'Missing service KPIs in {path}')
-            observed = (min(rows[0][0] for rows in series), max(rows[-1][0] for rows in series))
-            low, high = max(inject - horizon, observed[0]), min(inject + horizon, observed[1])
-            if inject - 1 - low < cfg['window_seconds'] or high - inject < cfg['window_seconds']:
-                raise ValueError(f'Insufficient metrics before or after injection in {path}')
-            runs.append(dict(name=path.name, path=str(path), record=str(path / 'inject_time.txt'),
-                             split=split, inject=inject, observed_bounds=observed,
-                             meta=dict(start=low, end=high, faults=[
-                                 dict(name=root_cause, fault=fault, start=inject)])))
+    for case, split in roles.items():
+        path = root / case
+        root_cause, fault, _ = CASE_NAME.fullmatch(case).groups()
+        for name in ('inject_time.txt', 'metrics.json', 'logs.csv', 'traces.csv'):
+            if not (path / name).is_file():
+                raise FileNotFoundError(path / name)
+        inject = int((path / 'inject_time.txt').read_text().strip())
+        records = json.loads((path / 'metrics.json').read_text())
+        series = [rows for name, rows in records.items()
+                  if name.partition('_')[0] in SERVICES and rows]
+        if not series:
+            raise ValueError(f'Missing service KPIs in {path}')
+        observed = (min(rows[0][0] for rows in series), max(rows[-1][0] for rows in series))
+        low, high = max(inject - horizon, observed[0]), min(inject + horizon, observed[1])
+        if inject - 1 - low < cfg['window_seconds'] or high - inject < cfg['window_seconds']:
+            raise ValueError(f'Insufficient metrics before or after injection in {path}')
+        runs.append(dict(name=path.name, path=str(path), record=str(path / 'inject_time.txt'),
+                         split=split, inject=inject, observed_bounds=observed,
+                         meta=dict(start=low, end=high, faults=[
+                             dict(name=root_cause, fault=fault, start=inject)])))
     runs.sort(key=lambda run: (run['meta']['start'], run['name']))
     for previous, current in zip(runs, runs[1:]):
         if previous['meta']['end'] > current['meta']['start']:

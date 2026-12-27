@@ -6,6 +6,62 @@ supervised window detection and service ranking. The RCAEval benchmark itself
 supplies the incident and evaluates root cause identification, so its published
 RCA scores use a different protocol. [RCAEval dataset card](https://huggingface.co/datasets/phamquiluan/RCAEval) · [Benchmark paper](https://doi.org/10.1145/3701716.3715290)
 
+## Three-fold comparison of eight models
+
+From the repository root, use the data path in `configs/re2ob.json` or supply
+`--data-root` pointing to the directory of RE2-OB case folders.
+
+```bash
+.venv/bin/python -u -m scripts.compare_cases re2ob --three-fold \
+  --device cuda --epochs 20 --batch-size 16
+```
+
+For a short smoke test on six real cases, run a separate comparison.
+
+```bash
+.venv/bin/python -u -m scripts.compare_cases re2ob --three-fold \
+  --device cpu --epochs 2 --re2ob-smoke-groups 2 --limit-per-group 8
+```
+
+Each of the 30 service/fault pairs has three repetitions. A, B and C denote
+their order after the original seed-42 shuffle within each pair. Fold 1
+reproduces the previous case assignment. Every fold trains fresh models,
+fits preprocessing on that fold's training set and selects checkpoints
+and thresholds using its validation set.
+
+| Fold | Train | Validation | Test |
+| --- | --- | --- | --- |
+| 1 | A | B | C |
+| 2 | B | C | A |
+| 3 | C | A | B |
+
+Each case contributes all its pre- and post-injection windows to one role per
+fold. Every case is tested once. The experiment measures performance on new
+repetitions of known service/fault pairs. It does not measure generalization
+to unseen pairs or variability across training seeds.
+
+The five baselines are Eadro, MODIFy, ART, STAR and OrEdge (detection only).
+The GRU + GATv2 Teacher uses concatenation, input clipping at ±20, a node MLP
+and the statistical shortcut. Both Students use clipping and the context
+localization head. Only the LCR Student uses the frozen same-fold Teacher
+for logit, context and relation distillation. Topology weighting stays off.
+
+The runner prints the directory `artifacts/re2ob-three-fold.<id>`. To resume,
+repeat the original command with `--resume artifacts/re2ob-three-fold.<id>`,
+substituting the printed path. It skips completed phases. A fresh run can
+reuse compatible inputs from all three folds with `--source
+artifacts/re2ob-three-fold.<id>/re2ob`.
+
+- `comparison.csv` contains 24 model/fold rows, including the model variant.
+- `summary.csv` reports three-fold means and sample standard deviations.
+- `student_deltas.csv` compares LCR against supervised training within each fold.
+  Rates use percentage points and MRR uses absolute differences.
+- `re2ob/case_rotation.csv` records the role of every case in all three folds.
+- `re2ob/fault_summary.csv` weights each test injection equally within a fault type.
+
+The earlier nine-model command without `--three-fold` retains its single RE2-OB
+split and its original Teacher and Student configurations.
+
 ## Run all six models
 
 From the repository root, point to the directory containing
