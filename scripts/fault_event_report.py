@@ -163,7 +163,7 @@ def event_results(model, rows, predictions, meta):
 
 
 def collect(root, prepared, app, fold, limit, ratio=EQUAL, *, models=MODELS, teacher_only=False,
-            include_selection=False):
+            include_selection=False, selection_keys=None):
     meta, test, assignments = check(root, prepared, app, fold, limit, ratio, teacher_only=teacher_only)
     # Reporting-only labels must not change cache or checkpoint metadata.
     meta = dict(meta, event_assignments=assignments)
@@ -195,7 +195,10 @@ def collect(root, prepared, app, fold, limit, ratio=EQUAL, *, models=MODELS, tea
                             train_seconds=float((run / 'train.seconds').read_text().splitlines()[-1]),
                             test_seconds=float((run / 'test.seconds').read_text().splitlines()[-1])))
         if teacher_only or include_selection:
-            results[-1].update(read(run / 'selection.json'))
+            selection = read(run / 'selection.json')
+            if selection_keys is not None:
+                selection = {key: selection[key] for key in selection_keys}
+            results[-1].update(selection)
     write_csv(root / 'event_results.csv', details)
     write_csv(root / 'comparison.csv', results)
 

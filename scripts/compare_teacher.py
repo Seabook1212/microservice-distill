@@ -27,17 +27,19 @@ def variants(bound):
     return result
 
 
-def effects(rows):
-    """Toggle one factor within a fold, holding both other switches fixed."""
+def effects(rows, factors=FACTORS, *, prefix=None):
+    """Toggle one factor within a fold, holding the other switches fixed."""
     metrics = ('validation_gated_top1', 'validation_f1', 'f1', 'top1', 'gated_top1', 'gated_top5',
                'gated_mrr', 'forward_seconds')
+    labels = {('-'.join((prefix, *active) if prefix else active) or 'D0'): frozenset(active)
+              for n in range(len(factors) + 1) for active in combinations(factors, n)}
     pairs = []
     for app, fold in sorted({(r['app'], r['fold']) for r in rows}):
         group = [r for r in rows if (r['app'], r['fold']) == (app, fold)]
-        if sorted(r['model'] for r in group) != sorted(variants(1)):
+        if sorted(r['model'] for r in group) != sorted(labels):
             raise ValueError(f'Incomplete or duplicate variants for {app} fold {fold}')
-        by_set = {frozenset(r['model'].split('-')) if r['model'] != 'D0' else frozenset(): r for r in group}
-        for factor in FACTORS:
+        by_set = {labels[r['model']]: r for r in group}
+        for factor in factors:
             for active, before in by_set.items():
                 if factor in active:
                     continue

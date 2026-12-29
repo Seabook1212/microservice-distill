@@ -1,5 +1,149 @@
 # Fault-event evaluation
 
+## Distilling the Direction-Aware Teacher
+
+Run from the project root with a completed Teacher ablation and the previous
+clipped Student comparison. The default Teacher for this study is the fixed
+`direction` checkpoint with ranking loss and edge-conditioned messages disabled.
+
+```bash
+.venv/bin/python -u -m scripts.compare_direction_student all \
+  --teacher-run artifacts/all-teacher-rank-edge.RUN_ID \
+  --student-run artifacts/all-student-clip.RUN_ID \
+  --device cuda --epochs 20 --batch-size 16
+```
+
+The runner reads the Teacher's source settings, verifies the window manifests
+and frozen Teacher digests, then trains one new `direction-lcr` Student per
+fold. It reuses `clip-supervised` and `clip-lcr` from the Student comparison for
+TT and SN (five folds each). RE2-OB uses the three rotated controls from the
+Teacher's RE2-OB source. With `re2ob` alone, omit `--student-run`.
+LCR matches localization logits, pooled context and observed pair relations
+with unit weights. The Student uses KPI clipping at ±20 and receives only
+node tensors during evaluation.
+
+Use `--check-only` to audit inputs on CPU without training or checking GPU
+availability. For a smoke test supply both reduced runs and add `--smoke`.
+This uses fold 1 and matches the historical Student budget for each dataset.
+To continue an interrupted comparison, repeat the command with
+`--resume artifacts/all-direction-student.RUN_ID`.
+
+The output contains `summary.csv` (fold means and standard deviations),
+`comparison.csv` (per fold) and `paired_deltas.csv` (new Student minus each
+Student control). Rate deltas use percentage points and MRR uses raw differences.
+Reused timings reflect the original runs. Teacher timing covers in-process
+execution and Student timing includes subprocess startup.
+
+## Direction-Aware Teacher with ranking and edge messages
+
+Use the existing case caches for five TT folds, five SN folds and three RE2-OB
+folds. Run from the repository root with the two comparison directories.
+
+```bash
+.venv/bin/python -u -m scripts.compare_teacher_ablation all --study rank-edge \
+  --source artifacts/all-cases.RUN_ID --re2ob-source artifacts/re2ob-three-fold.RUN_ID \
+  --device cuda --epochs 20 --batch-size 16 --seed 42 \
+  --lambda-rank 0.5 --rank-margin 0.5
+```
+
+All four runs use the previous `direction` model with GRU, separate upstream and
+downstream GATv2 stacks, KPI clipping at ±20, node MLP, statistics and context
+localization. Use the fixed 0.995 validation F1 floor, the original AdamW settings,
+localization weight 1 and no EMA. Repeat the baseline training on each fold.
+
+| Name | D · Hard negative ranking | F · Edge-conditioned messages |
+| --- | --- | --- |
+| `direction` | Off | Off |
+| `direction-rank` | On | Off |
+| `direction-edge` | Off | On |
+| `direction-rank-edge` | On | On |
+
+- D adds `lambda_rank * mean(relu(margin + hardest_negative - root_logit))`
+  to the detection and localization loss. The competing service must be an
+  eligible candidate in the same window. Skip normal and unmapped windows,
+  masked roots and roots without competitors. The training history records
+  the unweighted loss and the number of eligible windows for each epoch.
+- F adds a learned projection of the edge attributes to the source value
+  before attention aggregation. Each direction and layer has its own projection.
+  All heads in that layer share the projection, so averaging the per-head
+  attention weights gives the same additive edge term. The TT static-edge
+  indicator is retained. Edge values can affect a single-neighbor update.
+- For individual `teacher.cli train` commands the new switches are
+  `--lambda-rank 0.5 --rank-margin 0.5` and `--edge-conditioned`. Both features
+  are disabled by default outside this study. Evaluation restores F from the
+  checkpoint. D requires no change to inference.
+
+Use `--smoke --epochs 2` with reduced caches to run the first fold of each app.
+Pass `--resume artifacts/all-teacher-rank-edge.RUN_ID` with the same original
+arguments after interruption. Completed stages are reused. Each of 52 full runs
+has one checkpoint at `<app>/fold-N/training/<name>/best.pt` under the run root.
+
+`summary.csv` and `comparison.csv` report the aggregate and per-fold scores.
+The latter includes `raw_top1_errors`, `rank2_windows`, `adjacent_errors` and
+`correct_but_missed` on mapped positive windows. Adjacency uses observed calls
+in either direction and excludes unobserved static edges. Rank-2 and adjacent
+errors can overlap. The gated Top-1 error count equals raw Top-1 errors plus
+correct but missed windows. `paired_effects.csv` and `main_effects.csv` give
+matched contrasts and their averages. `validation.csv` ranks variants using
+only validation metrics, with equal application weights.
+
+## Teacher selection, directional GATv2 and training ablation
+
+Use the validated TT/SN case caches and the **three-fold** RE2-OB comparison root.
+Run from the project root. The original input directories are read-only.
+
+```bash
+.venv/bin/python -u -m scripts.compare_teacher_ablation all --device cuda \
+  --epochs 20 --batch-size 16 --seed 42 \
+  --source artifacts/all-cases.RUN_ID \
+  --re2ob-source artifacts/re2ob-three-fold.RUN_ID
+```
+
+Use `tt`, `sn` or `re2ob` to run one application. For a pipeline check, use
+`--smoke --epochs 2 --device cpu` with the reduced caches from both smoke runs.
+It processes fold 1 of each app and rejects full caches. For another training
+seed, repeat the full command with a different `--seed`. Split seed 42 stays fixed.
+To resume, append `--resume artifacts/all-teacher-ablation.RUN_ID` to the original
+command. An interrupted training phase starts again. Completed training and test
+phases are reused.
+
+Here `D0` means the current full Teacher with GRU, GATv2, D-concat, context,
+KPI clipping at ±20, node MLP and statistics. It uses TT-only static edges and
+no Edge GRU. Each of the three factors is either off or on.
+
+| Factor | Off | On |
+| --- | --- | --- |
+| `relative` | Select the highest validation gated MRR above the 0.995 F1 floor, falling back to best F1 | Require validation F1 within 0.005 of its best value across all epochs, then maximize validation gated MRR. Break ties by F1, then earliest epoch. |
+| `direction` | One bidirectional GATv2 stack | Separate upstream and downstream two-layer stacks, initialized identically with independent parameters. A learned linear projection combines the outputs, initially averaging them. |
+| `stable` | Constant LR 0.001, no EMA, localization weight 1 | One epoch of linear warmup, cosine decay to 0.0001, EMA decay 0.99 and localization weight 2. Both validation and saved checkpoints use EMA weights. |
+
+The direction channel precedes TT's static-edge indicator. Forward edges carry
+caller messages to callees. Reverse edges carry callee messages to callers.
+The directional model has more parameters. A comparison with the baseline
+also measures this capacity change. The stable factor measures the combined
+training recipe. Its components can be varied independently in `teacher.cli train`
+using `--cosine-lr --warmup-epochs 1`, `--ema-decay 0.99` and `--lambda-loc 2`.
+EMA uses an arithmetic average for the initial updates until the decay bound applies.
+Use `--direction-aware` and `--relative-f1-tolerance 0.005` for the other factors.
+
+Each pair of selection policies shares a single training history. Each epoch's
+threshold comes from validation F1. The chosen weights retain their own threshold.
+For five TT folds, five SN folds and three RE2-OB folds this gives 52 training
+runs and 104 evaluations. The runner processes RE2-OB, SN and TT in that order.
+
+- `comparison.csv` lists per-fold metrics and checkpoint paths. Count training time
+  once per app, fold and `shared_training`. The paired rows share this time.
+- `summary.csv` gives means and sample standard deviations by app and variant.
+- `paired_effects.csv` compares one factor on and off at a time. Filter on
+  `off=D0` for changes from the baseline. `main_effects.csv` averages all matched
+  contrasts for each factor per app. Rate deltas are in percentage points.
+- `validation.csv` ranks variants by validation gated Top-1, then gated MRR, then F1,
+  averaging folds within apps before giving apps equal weight.
+- Under `<app>/fold-N/training/<shared_training>/`, `fixed.pt` stores the old
+  selection and `best.pt` the relative selection. Each can be loaded by the Student.
+  The ordinary training CLI keeps its original `best.pt` behavior when the
+  relative selection option is omitted.
+
 ## D0 Teacher improvements
 
 This experiment crosses three independent switches. All default to off in `teacher.cli train`.

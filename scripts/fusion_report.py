@@ -35,11 +35,16 @@ def validation_table(paths, *, stage='fusion', edge_sweep=False, models=None):
     if len(protocols) != 1:
         raise ValueError('Training epochs, batch size, validation F1 floor and clip bound must match across applications')
 
+    return runs, validation_scores(runs, FOLDS, models)
+
+
+def validation_scores(runs, folds, models):
+    """Read validation selections only, weighting each application equally."""
     rows = []
     for model in models:
         row = dict(model=model)
         for app, path in runs.items():
-            values = [read(path / f'fold-{fold}' / model / 'selection.json') for fold in FOLDS[app]]
+            values = [read(path / f'fold-{fold}' / model / 'selection.json') for fold in folds[app]]
             for metric in METRICS:
                 scores = [v[metric] for v in values]
                 if any(s is None or not 0 <= s <= 1 for s in scores):
@@ -52,7 +57,7 @@ def validation_table(paths, *, stage='fusion', edge_sweep=False, models=None):
             row[f'worst_app_{metric}'] = min(per_app)
         rows.append(row)
     rows.sort(key=lambda r: tuple(r[f'macro_{k}'] for k in METRICS), reverse=True)
-    return runs, rows
+    return rows
 
 
 def main():

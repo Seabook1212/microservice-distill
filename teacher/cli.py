@@ -1,5 +1,6 @@
 import argparse
 import json
+import math
 import random
 import sys
 import time
@@ -12,8 +13,9 @@ from torch_geometric.loader import DataLoader
 from . import event_split
 from .data import preprocess, WindowDataset, dump, protocol_config
 from .edge_gru import EDGE_SEQUENCE_FEATURES
-from .model import GRAPH_ENCODERS, LOCALIZATION_MODES, TEMPORAL_ENCODERS, Teacher, loss_fn
+from .model import GRAPH_ENCODERS, LOCALIZATION_MODES, TEMPORAL_ENCODERS, Teacher, hard_negative_loss, loss_fn
 from .normalization import KPI_NORMALIZATIONS
+from .training import ModelEMA, lr_factor, relative_epoch
 
 
 def device_for(name):
@@ -127,7 +129,25 @@ def train(args,cfg,device):
     torch.manual_seed(cfg.get('seed',42));np.random.seed(cfg.get('seed',42));random.seed(cfg.get('seed',42));torch.set_num_threads(cfg.get('threads',2))
     static_topology = cfg.get('static_topology', False)
     min_f1 = cfg.get('min_validation_f1')
+    tolerance = cfg.get('relative_f1_tolerance')
+    epochs = args.epochs or cfg.get('epochs', 20)
+    warmup = cfg.get('warmup_epochs', 0)
+    decay = cfg.get('ema_decay', 0.)
+    cosine = cfg.get('cosine_lr', False)
+    loc_weight = cfg.get('lambda_loc', 1.)
+    rank_weight = cfg.get('lambda_rank', 0.)
+    margin = cfg.get('rank_margin', .5)
+    if not 0 <= rank_weight < math.inf or not 0 < margin < math.inf:
+        raise ValueError('Expected a finite nonnegative ranking weight and a finite positive margin')
+    if tolerance is not None and not 0 <= tolerance <= 1:
+        raise ValueError('Relative F1 tolerance must be in [0, 1]')
+    if not 0 <= decay < 1 or not math.isfinite(loc_weight) or loc_weight < 0:
+        raise ValueError('Expected EMA decay in [0, 1) and a finite nonnegative localization weight')
+    if type(warmup) is not int or not 0 <= warmup < epochs or (warmup and not cosine):
+        raise ValueError('Warmup requires cosine LR and fewer warmup epochs than training epochs')
     ds=WindowDataset(args.cache,'train',static_topology);val=WindowDataset(args.cache,'val',static_topology)
+    if cfg['model'].get('direction_aware') and not ds.meta['config'].get('bidirectional', True):
+        raise ValueError('Direction-aware GATv2 requires a bidirectional cache')
     if cfg['model'].get('edge_gru_hidden', 0) and ds.meta.get('edge_sequence_features') != EDGE_SEQUENCE_FEATURES:
         raise ValueError('Edge GRU requires a fresh Teacher cache. Preprocess with --edge-sequences.')
     out=Path(args.output);out.mkdir(parents=True,exist_ok=True)
@@ -144,37 +164,97 @@ def train(args,cfg,device):
     # Encoder initialization consumes different amounts of RNG across variants.
     shuffle_rng = torch.Generator().manual_seed(cfg.get('seed', 42))
     loader=DataLoader(ds,batch_size=cfg.get('batch_size',16),shuffle=True,generator=shuffle_rng)
-    history=[];best=(-1., -1., -1.)
+    ema = ModelEMA(model, decay) if decay else None
+    validated = ema.model if ema else model
+    schedule = torch.optim.lr_scheduler.LambdaLR(
+        opt, lambda step: lr_factor(step, epochs * len(loader), warmup * len(loader))) if cosine else None
+    history, snapshots = [], {}
+    best = (-1., -1., -1.)
+    fixed_path = out / ('fixed.pt' if tolerance is not None else 'best.pt')
     if device.type == 'cuda':
         torch.cuda.synchronize(device)
     started = time.perf_counter()
-    for epoch in range(args.epochs or cfg.get('epochs',20)):
+    for epoch in range(epochs):
+        rank_total, rank_count = 0., 0
+        start_lr = opt.param_groups[0]['lr']
         model.train(); losses=[]
         for batch in loader:
             batch=batch.to(device);opt.zero_grad();output=model(batch)
-            loss,det,loc,count=loss_fn(output,batch,cfg.get('lambda_loc',1))
+            loss,det,loc,count=loss_fn(output,batch,loc_weight)
+            if rank_weight:
+                rank, n_rank = hard_negative_loss(output['localization_logits'], batch, margin)
+                loss = loss + rank_weight * rank
+                rank_total += rank.detach() * n_rank
+                rank_count += n_rank
             if not torch.isfinite(loss):raise ValueError('Nonfinite loss')
             loss.backward();torch.nn.utils.clip_grad_norm_(model.parameters(),5);opt.step()
+            if ema:
+                ema.update(model)
+            if schedule:
+                end_lr = opt.param_groups[0]['lr']
+                schedule.step()
             losses.append([float(det.detach()),float(loc.detach()),count])
-        predictions,elapsed=predict(model,DataLoader(val,batch_size=cfg.get('batch_size',16)),device)
+        predictions,elapsed=predict(validated,DataLoader(val,batch_size=cfg.get('batch_size',16)),device)
         threshold=threshold_from(predictions);report=metrics(predictions,threshold)
         history.append(dict(epoch=epoch,detection_loss=float(np.mean([x[0] for x in losses])),localization_loss=float(np.mean([x[1] for x in losses])),localization_samples=sum(x[2] for x in losses),validation=report))
+        if rank_weight:
+            history[-1].update(ranking_loss=float(rank_total) / max(1, int(rank_count)),
+                               ranking_samples=int(rank_count))
+        if schedule:
+            history[-1].update(lr_start=start_lr, lr_end=end_lr)
+        state = dict(model=validated.state_dict(), model_config=model_cfg, threshold=threshold,
+                     metadata=ds.meta, epoch=epoch, config=cfg, validation=report)
         score = checkpoint_score(report, min_f1)
         if score > best:
-            best=score;torch.save(dict(model=model.state_dict(),model_config=model_cfg,threshold=threshold,metadata=ds.meta,epoch=epoch,config=cfg,validation=report),out/'best.pt')
+            best = score
+            torch.save(dict(state, selection_policy='fixed'), fixed_path)
+        if tolerance is not None:
+            # A later F1 maximum can invalidate the previous MRR winner. Keep all
+            # still-eligible snapshots on the CPU, including their own thresholds.
+            floor = max(row['validation']['f1'] for row in history) - tolerance
+            snapshots = {i: s for i, s in snapshots.items() if s['validation']['f1'] >= floor}
+            if report['f1'] >= floor:
+                weights = {k: v.detach().to('cpu', copy=True) for k, v in state['model'].items()}
+                snapshots[epoch] = dict(state, model=weights, selection_policy='relative')
         print(json.dumps(history[-1]),flush=True)
     if device.type == 'cuda':
         torch.cuda.synchronize(device)
+    if tolerance is not None:
+        selected = relative_epoch(history, tolerance)
+        torch.save(snapshots[selected], out / 'best.pt')
+        print(f'Relative selection: epoch {selected + 1}, validation F1 tolerance {tolerance}', flush=True)
     dump(out/'history.json',history)
     dump(out/'training.json', dict(
         training_seconds=time.perf_counter() - started, epochs=len(history),
+        relative_f1_tolerance=tolerance, ema_decay=decay, cosine_lr=cosine,
+        warmup_epochs=warmup, lambda_loc=loc_weight, lambda_rank=rank_weight, rank_margin=margin,
         batch_size=loader.batch_size, device=str(device), seed=cfg.get('seed',42),
         train_windows=len(ds), validation_windows=len(val),
         kpi_normalization=ds.normalizer.mode,
         parameters=sum(p.numel() for p in model.parameters()), model_config=model_cfg,
     ))
-    if min_f1 is not None and best[0] != 1:
+    if tolerance is None and min_f1 is not None and best[0] != 1:
         print('No epoch met the validation F1 floor with a defined gated MRR. Using the best validation F1 checkpoint.', file=sys.stderr)
+
+
+def ranking_diagnostics(rows, windows, services):
+    """Count raw ranking failures and missed correct predictions on mapped positives."""
+    ids = {name: i for i, name in enumerate(services)}
+    errors = second = adjacent = missed = 0
+    for r, window in zip(rows, windows, strict=True):
+        if r['y'] != 1 or r['target'] < 0:
+            continue
+        root = r['target']
+        predicted = ids[r['ranking'][0]]
+        if predicted == root:
+            missed += not r['alert']
+            continue
+        errors += 1
+        second += r['ranking'][1] == services[root]
+        # Only observed calls count as evidence, including on TT with static supplementation.
+        adjacent += any({e['caller'], e['callee']} == {root, predicted} for e in window['edges'])
+    return dict(raw_top1_errors=errors, rank2_windows=second, adjacent_errors=adjacent,
+                correct_but_missed=missed)
 
 
 def evaluate(args,device):
@@ -211,6 +291,9 @@ def evaluate(args,device):
         log_features=ds.meta['config'].get('log_features', 'levels'),
         kpi_normalization=ds.normalizer.mode,
         static_topology=static_topology, min_validation_f1=cfg.get('min_validation_f1'),
+        selection_policy=state.get('selection_policy', 'fixed'),
+        lambda_rank=cfg.get('lambda_rank', 0.), rank_margin=cfg.get('rank_margin', .5),
+        relative_f1_tolerance=cfg.get('relative_f1_tolerance') if state.get('selection_policy') == 'relative' else None,
         selected_validation_f1=state.get('validation', {}).get('f1'),
         selected_validation_gated_mrr=state.get('validation', {}).get('gated_mrr'),
         context_localization=state['model_config'].get('context_localization', False),
@@ -227,6 +310,8 @@ def evaluate(args,device):
             if key in row:
                 row[key] = {ds.meta['services'][i]: g for i, g in row[key].items()}
         row['alert']=row['probability']>=state['threshold'];row['top_k']=row['ranking'][:args.top_k] if row['alert'] else []
+    if getattr(args, 'ranking_diagnostics', False):
+        report['ranking_diagnostics'] = ranking_diagnostics(rows, ds.rows, ds.meta['services'])
     out=Path(args.output);out.mkdir(parents=True,exist_ok=True);dump(out/'predictions.json',rows)
     report['test_seconds'] = time.perf_counter() - started
     dump(out/'evaluation.json',report);print(json.dumps(report,indent=2))
@@ -250,6 +335,16 @@ def main():
     p.add_argument('--max-validation-fpr', type=float, help='Maximum validation normal-window false-positive rate')
     p.add_argument('--static-topology', action='store_true', help='Add static TT dependency edges during training')
     p.add_argument('--min-validation-f1', type=float, help='Prefer gated MRR among checkpoints meeting this F1 floor')
+    p.add_argument('--relative-f1-tolerance', type=float, help='Select by validation gated MRR within this F1 gap of the peak, also keep fixed.pt')
+    p.add_argument('--direction-aware', action=argparse.BooleanOptionalAction, help='Separate upstream and downstream GATv2 streams')
+    p.add_argument('--edge-conditioned', action=argparse.BooleanOptionalAction,
+                   help='Add projected edge values to attention-weighted GATv2 messages')
+    p.add_argument('--lambda-rank', type=float, help='Hard-negative ranking weight (default 0 disables)')
+    p.add_argument('--rank-margin', type=float, help='Positive margin in logit units (default 0.5)')
+    p.add_argument('--ema-decay', type=float, help='EMA for validation and inference, 0 disables')
+    p.add_argument('--cosine-lr', action=argparse.BooleanOptionalAction)
+    p.add_argument('--warmup-epochs', type=int, help='Linear warmup before cosine decay')
+    p.add_argument('--lambda-loc', type=float, help='Localization cross entropy weight')
     p.add_argument('--batch-size', type=int, help='Override the training batch size')
     p.add_argument('--context-localization', action='store_true', help='Use graph context in per-service localization')
     p.add_argument('--localization-mode', choices=LOCALIZATION_MODES,
@@ -265,9 +360,12 @@ def main():
                    help='Append masked KPI summaries and service ranks to concat localization')
     p.add_argument('--seed', type=int, help='Training seed only, independent of the cached split')
     args=p.parse_args()
+    training_keys = ('relative_f1_tolerance', 'ema_decay', 'cosine_lr', 'warmup_epochs', 'lambda_loc',
+                     'lambda_rank', 'rank_margin')
     if args.command != 'train' and any(v is not None for v in
-                                        (args.input_clip, args.node_mlp, args.statistical_shortcut)):
-        p.error('Teacher input and localization switches are training options. Evaluation uses the checkpoint.')
+                                        (args.input_clip, args.node_mlp, args.statistical_shortcut,
+                                         args.direction_aware, args.edge_conditioned, *(getattr(args, k) for k in training_keys))):
+        p.error('Teacher switches are training options. Evaluation uses the checkpoint.')
     if args.localization_mode is not None and args.command != 'train':
         p.error('--localization-mode is a training option. Evaluation uses the checkpoint.')
     if args.event_fold is not None or args.event_ratio is not None:
@@ -333,7 +431,10 @@ def main():
             cfg['model']['context_localization'] = True
         if args.localization_mode:
             cfg['model']['localization_mode'] = args.localization_mode
-        for key in ('input_clip', 'node_mlp', 'statistical_shortcut'):
+        for key in training_keys:
+            if getattr(args, key) is not None:
+                cfg[key] = getattr(args, key)
+        for key in ('input_clip', 'node_mlp', 'statistical_shortcut', 'direction_aware', 'edge_conditioned'):
             if getattr(args, key) is not None:
                 cfg['model'][key] = getattr(args, key)
         if args.static_topology:

@@ -30,7 +30,7 @@ def commands(name, run, prepared, app, checkpoint, args):
     return train, test
 
 
-def inputs(prepared, app, checkpoint, meta, bound):
+def inputs(prepared, app, checkpoint, meta, bound, *, direction=False):
     cache = case_inputs(prepared, app)[0]
     nodes = read(prepared / 'students/nodes/metadata.json')
     audit = read(prepared / 'validated.json')
@@ -41,15 +41,18 @@ def inputs(prepared, app, checkpoint, meta, bound):
     model = state['model_config']
     width = NodeNormalizer(meta).kpi_width
     if (not width or model.get('kpi_width') != width or model.get('input_clip') != bound
+            or model.get('direction_aware', False) != direction or model.get('edge_conditioned')
+            or state['config'].get('lambda_rank', 0)
             or not model.get('node_mlp') or not model.get('statistical_shortcut')
             or not model.get('context_localization') or teacher.localization_mode != 'concat'
             or teacher.edge_gru is not None or teacher.temporal_encoder != 'gru'
             or teacher.graph_encoder != 'gatv2' or state['config'].get('static_topology', False) != (app == 'tt')):
-        raise ValueError(f'Expected matching {TEACHER} Teacher in {checkpoint}')
+        variant = 'direction' if direction else TEACHER
+        raise ValueError(f'Expected matching {variant} Teacher in {checkpoint}')
     return parameter_digest(teacher), nodes['source_manifest_sha256'], width
 
 
-def verify(run, name, args, digest, manifest, width):
+def verify(run, name, args, digest, manifest, width, *, write_selection=True):
     kd = name == KD
     model, state = load_student(run / 'model/best.pt', 'cpu')
     audit = read(run / 'model/training_audit.json')
@@ -66,12 +69,17 @@ def verify(run, name, args, digest, manifest, width):
             or report['batch_size'] != args.batch_size or report['device'] != args.device
             or report['threshold'] != state['threshold'] or report['checkpoint_epoch'] != state['epoch']):
         raise ValueError(f'Inconsistent Student training or checkpoint in {run}')
-    val = state['validation']
-    dump(run / 'selection.json', dict(input_clip=model.input_clip, kpi_width=width,
-                                      teacher_digest=audit['teacher_digest'], seed=42,
-                                      validation_f1=val['f1'], validation_gated_top1=val['gated_top1'],
-                                      validation_gated_mrr=val['gated_mrr'],
-                                      relation_pairs_per_epoch=history[0]['counts']['relation']))
+    if kd:
+        config = read(Path('configs/student_lcr.json'))
+        if any(state['config'].get(k) != v for k, v in config.items() if k not in ('epochs', 'batch_size')):
+            raise ValueError(f'LCR settings differ in {run}')
+    if write_selection:
+        val = state['validation']
+        dump(run / 'selection.json', dict(input_clip=model.input_clip, kpi_width=width,
+                                          teacher_digest=audit['teacher_digest'], seed=42,
+                                          validation_f1=val['f1'], validation_gated_top1=val['gated_top1'],
+                                          validation_gated_mrr=val['gated_mrr'],
+                                          relation_pairs_per_epoch=history[0]['counts']['relation']))
     return state['model_config'], audit['optimizer_updates']
 
 

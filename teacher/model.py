@@ -1,4 +1,5 @@
 import math
+from copy import deepcopy
 
 import torch
 from torch import nn
@@ -30,7 +31,8 @@ class Teacher(nn.Module):
     def __init__(self, node_dim, edge_dim, hidden=64, layers=2, heads=4, dropout=.1,
                  context_localization=False, temporal_encoder='gru', graph_encoder='gatv2',
                  temporal_options=None, graph_options=None, edge_gru_hidden=0, localization_mode='graph',
-                 input_clip=0., kpi_width=0, node_mlp=False, statistical_shortcut=False, kpi_available=None):
+                 input_clip=0., kpi_width=0, node_mlp=False, statistical_shortcut=False, kpi_available=None,
+                 direction_aware=False, edge_conditioned=False):
         super().__init__()
         if temporal_encoder not in TEMPORAL_ENCODERS or graph_encoder not in GRAPH_ENCODERS:
             raise ValueError(f'Unknown Teacher encoders: {temporal_encoder}, {graph_encoder}')
@@ -59,6 +61,12 @@ class Teacher(nn.Module):
             raise ValueError(f'Unknown localization mode: {localization_mode}')
         self.localization_mode = localization_mode
         self.graph_encoder = graph_encoder
+        self.direction_aware = direction_aware
+        self.edge_conditioned = edge_conditioned
+        if edge_conditioned and graph_encoder != 'gatv2':
+            raise ValueError('Edge-conditioned messages require GATv2')
+        if direction_aware and (graph_encoder != 'gatv2' or edge_dim not in (9, 10)):
+            raise ValueError('Direction-aware GATv2 requires service edges with a direction channel')
         temporal_options = temporal_options or {}
         graph_options = graph_options or {}
         if temporal_encoder != 'mambasl':
@@ -124,6 +132,37 @@ class Teacher(nn.Module):
                     gat.lin_edge = expanded
                     gat.edge_dim = edge_dim + edge_gru_hidden
 
+        self.edge_values = None
+        if edge_conditioned:
+            # Keep initialization and dropout RNG identical for the common layers.
+            with torch.random.fork_rng(devices=[]):
+                self.edge_values = nn.ModuleList()
+                for _ in self.gats:
+                    project = nn.Linear(edge_dim + edge_gru_hidden, hidden, bias=False)
+                    nn.init.xavier_uniform_(project.weight, gain=.1)
+                    self.edge_values.append(project)
+        if direction_aware:
+            self.reverse_edge_values = deepcopy(self.edge_values)
+            # Independent parameters with identical initialization in the two directions.
+            self.reverse_gats = deepcopy(self.gats)
+            self.reverse_norms = deepcopy(self.norms)
+            with torch.random.fork_rng(devices=[]), torch.no_grad():
+                self.direction_fusion = nn.Linear(2 * hidden, hidden, bias=False)
+                self.direction_fusion.weight.copy_(torch.eye(hidden).repeat(1, 2) * .5)
+
+    def _propagate(self, h, edges, attrs, gats, norms, edge_values):
+        for layer, (gat, norm) in enumerate(zip(gats, norms)):
+            if edge_values is None:
+                messages = gat(h, edges, attrs)
+            else:
+                messages, (used_edges, alpha) = gat(h, edges, attrs, return_attention_weights=True)
+                # concat=False averages the heads. Sharing W_e across heads gives
+                # mean_h(alpha_h * W_e e) = mean_h(alpha_h) * W_e e.
+                values = edge_values[layer](attrs) * alpha.mean(dim=1, keepdim=True)
+                messages = messages.index_add(0, used_edges[1], values)
+            h = norm(h + F.dropout(F.elu(messages), p=self.dropout, training=self.training))
+        return h
+
     def gru_input(self, x):
         if not self.input_clip:
             return x
@@ -154,8 +193,18 @@ class Teacher(nn.Module):
             edge_attr = batch.edge_attr
             if self.edge_gru is not None:
                 edge_attr = torch.cat((edge_attr, self.edge_gru(batch)), dim=-1)
-            for gat,norm in zip(self.gats,self.norms):
-                h=norm(h+F.dropout(F.elu(gat(h,batch.edge_index,edge_attr)),p=self.dropout,training=self.training))
+            if self.direction_aware:
+                # Channel 8 is direction even with TT static edges or extra Edge GRU features.
+                # Caller -> callee carries upstream context. Reverse edges carry downstream context.
+                forward = batch.edge_attr[:, 8] > 0
+                reverse = batch.edge_attr[:, 8] < 0
+                upstream = self._propagate(local, batch.edge_index[:, forward], edge_attr[forward],
+                                           self.gats, self.norms, self.edge_values)
+                downstream = self._propagate(local, batch.edge_index[:, reverse], edge_attr[reverse],
+                                             self.reverse_gats, self.reverse_norms, self.reverse_edge_values)
+                h = self.direction_fusion(torch.cat((upstream, downstream), dim=-1))
+            else:
+                h = self._propagate(local, batch.edge_index, edge_attr, self.gats, self.norms, self.edge_values)
         else:
             h = self.graph(h, batch)
         pooled = window_context(h, batch.batch)
@@ -191,6 +240,24 @@ class Teacher(nn.Module):
                       window_ids=batch.window_id, original_edge_index=batch.original_edge_index)
         output.update(gates)
         return output
+
+
+def hard_negative_loss(logits, batch, margin):
+    """Mean hinge against the highest scoring eligible non-root in each mapped fault."""
+    start, end = batch.ptr[:-1], batch.ptr[1:]
+    target = batch.target.view(-1)
+    root = start + target
+    valid = (batch.y.view(-1) == 1) & (target >= 0) & (root < end)
+    # The placeholder index for unmapped windows never contributes to the loss.
+    root = torch.where(valid, root, 0)
+    valid = valid & batch.candidate[root]
+    other = batch.candidate & (torch.arange(logits.numel(), device=logits.device) != root[batch.batch])
+    hardest = logits.new_full(target.shape, -torch.inf)
+    hardest.scatter_reduce_(0, batch.batch, logits.masked_fill(~other, -torch.inf), reduce='amax')
+    valid = valid & (hardest != -torch.inf)
+    hinge = F.relu(margin + hardest - logits[root])
+    count = valid.sum()
+    return hinge.masked_fill(~valid, 0).sum() / count.clamp_min(1), count
 
 
 def loss_fn(output,batch,lambda_loc=1.):
