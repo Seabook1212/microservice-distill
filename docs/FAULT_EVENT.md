@@ -1,5 +1,56 @@
 # Fault-event evaluation
 
+## Direction-Aware Teacher detection and graph correction
+
+Run the six variants on the existing three-fold RE2-OB case caches.
+
+```bash
+.venv/bin/python -u -m scripts.compare_teacher_ablation re2ob --study abf \
+  --source artifacts/re2ob-three-fold.RUN_ID --device cuda \
+  --epochs 20 --batch-size 16 --seed 42 --lambda-local 0.3
+```
+
+For TT and SN use the corresponding application name and the case comparison
+as `--source`. For all three use `all --source artifacts/all-cases.RUN_ID
+--re2ob-source artifacts/re2ob-three-fold.RUN_ID`. A reduced cache requires
+`--smoke` and uses only fold 1. To continue, repeat the same invocation and add
+`--resume artifacts/re2ob-teacher-abf.RUN_ID`. Completed phases are reused.
+An interrupted training phase restarts from epoch 1.
+
+| Variant | A · Local detection | B · Stats detection | F · Graph correction |
+|---|---|---|---|
+| direction | Off | Off | Off |
+| direction-A | On | Off | Off |
+| direction-B | Off | On | Off |
+| direction-AB | On | On | Off |
+| direction-F | Off | Off | On |
+| direction-ABF | On | On | On |
+
+All variants retain the Direction-Aware GRU + GATv2 encoder, ±20 KPI clipping,
+local MLP and masked KPI statistics. Only TT uses static topology. Each fold
+trains a new baseline. The fixed validation F1 floor is 0.995, with the highest
+validation F1 as fallback. Ranking loss, edge-conditioned messages and EMA are off.
+
+- A and B append per-window mean and max pooling of the local MLP and KPI
+  shortcut respectively to the graph detector. The additional columns start at zero.
+- F first scores nodes using only the local MLP and its pooled context.
+  The existing concat head computes a correction using local, directional graph
+  and statistical features. The final score is `local + sigmoid(gate) * correction`
+  with one gate per node and a zero-initialized correction output layer.
+  The loss adds 0.3 times the local cross-entropy by default. Both heads use the
+  same candidate mask and mapped fault windows. The single-model flags are
+  `--local-detection`, `--stats-detection`, `--graph-correction` and `--lambda-local`.
+  These switches default to off for existing models.
+
+Use `validation.csv` to compare validation scores. The test results include
+`summary.csv`, `comparison.csv` and per-dataset `fault_summary.csv`. For F models
+`correction_fixes` and `correction_regressions` count raw Top-1 changes from
+the local head to the final score on mapped positives, independent of alerts.
+`paired_effects.csv` gives within-fold differences (on minus off) and
+`contrast_means.csv` averages each comparison across folds. Rates are in
+percentage points. MRR and time use absolute differences. The six runs omit
+AF and BF, so these contrasts only cover observed pairs.
+
 ## Distilling the Direction-Aware Teacher
 
 Run from the project root with a completed Teacher ablation and the previous

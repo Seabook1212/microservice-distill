@@ -13,7 +13,7 @@ from torch_geometric.loader import DataLoader
 from . import event_split
 from .data import preprocess, WindowDataset, dump, protocol_config
 from .edge_gru import EDGE_SEQUENCE_FEATURES
-from .model import GRAPH_ENCODERS, LOCALIZATION_MODES, TEMPORAL_ENCODERS, Teacher, hard_negative_loss, loss_fn
+from .model import GRAPH_ENCODERS, LOCALIZATION_MODES, TEMPORAL_ENCODERS, Teacher, hard_negative_loss, localization_loss, loss_fn
 from .normalization import KPI_NORMALIZATIONS
 from .training import ModelEMA, lr_factor, relative_epoch
 
@@ -47,6 +47,9 @@ def predict(model,loader,device, *, record_gate=False):
             lo=int(batch.ptr[i]);hi=int(batch.ptr[i+1]);valid=torch.where(batch.candidate[lo:hi])[0]
             ordered=valid[torch.argsort(o['localization_logits'][lo+valid],descending=True,stable=True)]
             rows.append(dict(window_id=batch.window_id[i],y=int(batch.y[i]),target=int(batch.target[i]),probability=float(o['detection_logits'][i].sigmoid()),ranking=batch.service_id[lo+ordered].tolist()))
+            if record_gate and 'local_logits' in o and valid.numel():
+                local_best = valid[o['local_logits'][lo + valid].argmax()]
+                rows[-1]['local_top1'] = int(batch.service_id[lo + local_best])
             if gates:
                 ids = batch.service_id[lo:hi].tolist()
                 for key, values in gates.items():
@@ -135,6 +138,10 @@ def train(args,cfg,device):
     decay = cfg.get('ema_decay', 0.)
     cosine = cfg.get('cosine_lr', False)
     loc_weight = cfg.get('lambda_loc', 1.)
+    correction = cfg['model'].get('graph_correction', False)
+    local_weight = cfg.get('lambda_local', .3 if correction else 0.)
+    if not 0 <= local_weight < math.inf or (local_weight and not correction):
+        raise ValueError('lambda_local must be finite, nonnegative and only enabled with graph correction')
     rank_weight = cfg.get('lambda_rank', 0.)
     margin = cfg.get('rank_margin', .5)
     if not 0 <= rank_weight < math.inf or not 0 < margin < math.inf:
@@ -175,12 +182,17 @@ def train(args,cfg,device):
         torch.cuda.synchronize(device)
     started = time.perf_counter()
     for epoch in range(epochs):
+        local_total = 0.
         rank_total, rank_count = 0., 0
         start_lr = opt.param_groups[0]['lr']
         model.train(); losses=[]
         for batch in loader:
             batch=batch.to(device);opt.zero_grad();output=model(batch)
             loss,det,loc,count=loss_fn(output,batch,loc_weight)
+            if local_weight:
+                auxiliary, _ = localization_loss(output['local_logits'], batch)
+                loss = loss + local_weight * auxiliary
+                local_total += auxiliary.detach() * count
             if rank_weight:
                 rank, n_rank = hard_negative_loss(output['localization_logits'], batch, margin)
                 loss = loss + rank_weight * rank
@@ -197,6 +209,8 @@ def train(args,cfg,device):
         predictions,elapsed=predict(validated,DataLoader(val,batch_size=cfg.get('batch_size',16)),device)
         threshold=threshold_from(predictions);report=metrics(predictions,threshold)
         history.append(dict(epoch=epoch,detection_loss=float(np.mean([x[0] for x in losses])),localization_loss=float(np.mean([x[1] for x in losses])),localization_samples=sum(x[2] for x in losses),validation=report))
+        if local_weight:
+            history[-1]['local_aux_loss'] = float(local_total) / max(1, history[-1]['localization_samples'])
         if rank_weight:
             history[-1].update(ranking_loss=float(rank_total) / max(1, int(rank_count)),
                                ranking_samples=int(rank_count))
@@ -227,7 +241,7 @@ def train(args,cfg,device):
     dump(out/'training.json', dict(
         training_seconds=time.perf_counter() - started, epochs=len(history),
         relative_f1_tolerance=tolerance, ema_decay=decay, cosine_lr=cosine,
-        warmup_epochs=warmup, lambda_loc=loc_weight, lambda_rank=rank_weight, rank_margin=margin,
+        warmup_epochs=warmup, lambda_loc=loc_weight, lambda_local=local_weight, lambda_rank=rank_weight, rank_margin=margin,
         batch_size=loader.batch_size, device=str(device), seed=cfg.get('seed',42),
         train_windows=len(ds), validation_windows=len(val),
         kpi_normalization=ds.normalizer.mode,
@@ -301,11 +315,18 @@ def evaluate(args,device):
         development_fold=ds.meta['config'].get('development_fold'),
         max_validation_fpr=state.get('calibration', {}).get('max_validation_fpr'),
     )
+    if model.graph_correction:
+        report['lambda_local'] = cfg.get('lambda_local', .3)
+        valid = [r for r in rows if r['y'] and r['target'] >= 0]
+        report['correction_fixes'] = sum(r['local_top1'] != r['target'] == r['ranking'][0] for r in valid)
+        report['correction_regressions'] = sum(r['local_top1'] == r['target'] != r['ranking'][0] for r in valid)
     negatives = [r for r in rows if r['y'] == 0]
     report['false_positives'] = sum(r['probability'] >= state['threshold'] for r in negatives)
     report['false_positive_rate'] = report['false_positives'] / len(negatives) if negatives else None
     for row in rows:
         row['ranking']=[ds.meta['services'][i] for i in row['ranking']]
+        if 'local_top1' in row:
+            row['local_top1'] = ds.meta['services'][row['local_top1']]
         for key in ('local_gate', 'graph_gate'):
             if key in row:
                 row[key] = {ds.meta['services'][i]: g for i, g in row[key].items()}
@@ -339,6 +360,13 @@ def main():
     p.add_argument('--direction-aware', action=argparse.BooleanOptionalAction, help='Separate upstream and downstream GATv2 streams')
     p.add_argument('--edge-conditioned', action=argparse.BooleanOptionalAction,
                    help='Add projected edge values to attention-weighted GATv2 messages')
+    p.add_argument('--local-detection', action=argparse.BooleanOptionalAction,
+                   help='Add pooled node MLP features to detection')
+    p.add_argument('--stats-detection', action=argparse.BooleanOptionalAction,
+                   help='Add pooled statistical shortcut features to detection')
+    p.add_argument('--graph-correction', action=argparse.BooleanOptionalAction,
+                   help='Add a gated graph correction to local localization logits')
+    p.add_argument('--lambda-local', type=float, help='Local auxiliary CE weight with graph correction (default 0.3)')
     p.add_argument('--lambda-rank', type=float, help='Hard-negative ranking weight (default 0 disables)')
     p.add_argument('--rank-margin', type=float, help='Positive margin in logit units (default 0.5)')
     p.add_argument('--ema-decay', type=float, help='EMA for validation and inference, 0 disables')
@@ -361,10 +389,10 @@ def main():
     p.add_argument('--seed', type=int, help='Training seed only, independent of the cached split')
     args=p.parse_args()
     training_keys = ('relative_f1_tolerance', 'ema_decay', 'cosine_lr', 'warmup_epochs', 'lambda_loc',
-                     'lambda_rank', 'rank_margin')
-    if args.command != 'train' and any(v is not None for v in
-                                        (args.input_clip, args.node_mlp, args.statistical_shortcut,
-                                         args.direction_aware, args.edge_conditioned, *(getattr(args, k) for k in training_keys))):
+                     'lambda_rank', 'rank_margin', 'lambda_local')
+    model_keys = ('input_clip', 'node_mlp', 'statistical_shortcut', 'direction_aware', 'edge_conditioned',
+                  'local_detection', 'stats_detection', 'graph_correction')
+    if args.command != 'train' and any(getattr(args, k) is not None for k in training_keys + model_keys):
         p.error('Teacher switches are training options. Evaluation uses the checkpoint.')
     if args.localization_mode is not None and args.command != 'train':
         p.error('--localization-mode is a training option. Evaluation uses the checkpoint.')
@@ -434,7 +462,7 @@ def main():
         for key in training_keys:
             if getattr(args, key) is not None:
                 cfg[key] = getattr(args, key)
-        for key in ('input_clip', 'node_mlp', 'statistical_shortcut', 'direction_aware', 'edge_conditioned'):
+        for key in model_keys:
             if getattr(args, key) is not None:
                 cfg['model'][key] = getattr(args, key)
         if args.static_topology:

@@ -32,7 +32,8 @@ class Teacher(nn.Module):
                  context_localization=False, temporal_encoder='gru', graph_encoder='gatv2',
                  temporal_options=None, graph_options=None, edge_gru_hidden=0, localization_mode='graph',
                  input_clip=0., kpi_width=0, node_mlp=False, statistical_shortcut=False, kpi_available=None,
-                 direction_aware=False, edge_conditioned=False):
+                 direction_aware=False, edge_conditioned=False, local_detection=False,
+                 stats_detection=False, graph_correction=False):
         super().__init__()
         if temporal_encoder not in TEMPORAL_ENCODERS or graph_encoder not in GRAPH_ENCODERS:
             raise ValueError(f'Unknown Teacher encoders: {temporal_encoder}, {graph_encoder}')
@@ -46,6 +47,15 @@ class Teacher(nn.Module):
             raise ValueError('Input clipping requires the GRU encoder')
         if (node_mlp or statistical_shortcut) and localization_mode != 'concat':
             raise ValueError('Node MLP and statistical shortcut require localization_mode=concat')
+        if (local_detection or graph_correction) and not node_mlp:
+            raise ValueError('Local detection and graph correction require node_mlp')
+        if stats_detection and not statistical_shortcut:
+            raise ValueError('Statistics detection requires statistical_shortcut')
+        if graph_correction and not context_localization:
+            raise ValueError('Graph correction requires context_localization')
+        self.local_detection = local_detection
+        self.stats_detection = stats_detection
+        self.graph_correction = graph_correction
         if (input_clip or statistical_shortcut) and (
                 type(kpi_width) is not int or node_dim % 2 or not 0 < kpi_width <= node_dim // 2):
             raise ValueError('Expected kpi_width and paired feature/mask channels')
@@ -150,6 +160,27 @@ class Teacher(nn.Module):
                 self.direction_fusion = nn.Linear(2 * hidden, hidden, bias=False)
                 self.direction_fusion.weight.copy_(torch.eye(hidden).repeat(1, 2) * .5)
 
+        # Preserve the baseline graph detector and RNG. New inputs start at zero weight.
+        extra = (hidden if local_detection else 0) + (SHORTCUT_DIM if stats_detection else 0)
+        if extra:
+            with torch.random.fork_rng(devices=[]), torch.no_grad():
+                old = self.detection[0]
+                expanded = nn.Linear(old.in_features + 2 * extra, hidden)
+                expanded.weight.zero_()
+                expanded.weight[:, :old.in_features].copy_(old.weight)
+                expanded.bias.copy_(old.bias)
+                self.detection[0] = expanded
+        if graph_correction:
+            with torch.random.fork_rng(devices=[]):
+                self.local_head = nn.Sequential(nn.Linear(3 * hidden, hidden // 2), nn.ReLU(),
+                                                nn.Linear(hidden // 2, 1))
+                # The concat head sees graph, local and optional KPI evidence.
+                self.correction_gate = nn.Linear(self.localization[0].in_features // 3, 1)
+                nn.init.zeros_(self.correction_gate.weight)
+                nn.init.zeros_(self.correction_gate.bias)
+                nn.init.zeros_(self.localization[-1].weight)
+                nn.init.zeros_(self.localization[-1].bias)
+
     def _propagate(self, h, edges, attrs, gats, norms, edge_values):
         for layer, (gat, norm) in enumerate(zip(gats, norms)):
             if edge_values is None:
@@ -208,14 +239,23 @@ class Teacher(nn.Module):
         else:
             h = self.graph(h, batch)
         pooled = window_context(h, batch.batch)
+        detection_parts = [pooled]
         features = h
         gates = {}
         if self.localization_mode == 'local':
             features = local
         elif self.localization_mode == 'concat':
-            parts = [self.node_mlp(local) if self.node_mlp is not None else local, h]
+            refined = self.node_mlp(local) if self.node_mlp is not None else local
+            parts = [refined, h]
+            if self.local_detection or self.graph_correction:
+                local_pool = window_context(refined, batch.batch)
+                if self.local_detection:
+                    detection_parts.append(local_pool)
             if self.shortcut is not None:
-                parts.append(self.shortcut(window_statistics(batch, self.kpi_width, self.kpi_available)))
+                stats = self.shortcut(window_statistics(batch, self.kpi_width, self.kpi_available))
+                parts.append(stats)
+                if self.stats_detection:
+                    detection_parts.append(window_context(stats, batch.batch))
             features = torch.cat(parts, dim=-1)
         elif self.localization_mode in GATED_MODES:
             pair = torch.cat([local, h], dim=-1)
@@ -233,9 +273,17 @@ class Teacher(nn.Module):
         if self.context_localization:
             context = pooled if self.localization_mode == 'graph' else window_context(features, batch.batch)
             localization_input = torch.cat([features, context[batch.batch]], dim=-1)
+        detection_input = torch.cat(detection_parts, dim=-1) if len(detection_parts) > 1 else pooled
+        logits = self.localization(localization_input).flatten()
+        if self.graph_correction:
+            local_input = torch.cat((refined, local_pool[batch.batch]), dim=-1)
+            local_logits = self.local_head(local_input).flatten()
+            gate = self.correction_gate(features).sigmoid()
+            gates.update(local_logits=local_logits, graph_gate=gate, correction_logits=logits)
+            logits = local_logits + gate.flatten() * logits
         output = dict(h_local=local, h_teacher=h, h_localization=features,
-                      detection_logits=self.detection(pooled).flatten(),
-                      localization_logits=self.localization(localization_input).flatten(),
+                      detection_logits=self.detection(detection_input).flatten(),
+                      localization_logits=logits,
                       node_to_window=batch.batch, service_id=batch.service_id,
                       window_ids=batch.window_id, original_edge_index=batch.original_edge_index)
         output.update(gates)
@@ -260,8 +308,8 @@ def hard_negative_loss(logits, batch, margin):
     return hinge.masked_fill(~valid, 0).sum() / count.clamp_min(1), count
 
 
-def loss_fn(output,batch,lambda_loc=1.):
-    detection=F.binary_cross_entropy_with_logits(output['detection_logits'],batch.y)
+def localization_loss(logits, batch):
+    """Shared candidate mask and mapped-positive rule for both ranking heads."""
     losses=[]
     for i in range(batch.num_graphs):
         target=int(batch.target[i]); lo=int(batch.ptr[i]);hi=int(batch.ptr[i+1])
@@ -269,6 +317,11 @@ def loss_fn(output,batch,lambda_loc=1.):
         candidates=torch.where(batch.candidate[lo:hi])[0]
         match=torch.where(candidates==target)[0]
         if not len(match):continue
-        losses.append(F.cross_entropy(output['localization_logits'][lo+candidates].unsqueeze(0),match[:1]))
-    localization=torch.stack(losses).mean() if losses else output['localization_logits'].sum()*0
-    return detection+lambda_loc*localization, detection,localization,len(losses)
+        losses.append(F.cross_entropy(logits[lo+candidates].unsqueeze(0),match[:1]))
+    return (torch.stack(losses).mean() if losses else logits.sum() * 0), len(losses)
+
+
+def loss_fn(output, batch, lambda_loc=1.):
+    detection = F.binary_cross_entropy_with_logits(output['detection_logits'], batch.y)
+    localization, count = localization_loss(output['localization_logits'], batch)
+    return detection + lambda_loc * localization, detection, localization, count

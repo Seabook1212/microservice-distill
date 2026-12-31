@@ -1,4 +1,4 @@
-"""Compare Teacher variants on prepared case folds, including ranking and edge messages."""
+"""Compare Teacher variants on prepared case folds."""
 import argparse
 import csv
 import tempfile
@@ -6,6 +6,7 @@ import time
 from contextlib import redirect_stdout
 from itertools import product
 from pathlib import Path
+from statistics import mean
 
 import torch
 
@@ -20,6 +21,8 @@ from teacher.training import relative_epoch
 APPS = ('re2ob', 'sn', 'tt')
 FACTORS = ('relative', 'direction', 'stable')
 RANK_FACTORS = ('rank', 'edge')
+ABF = {'A': 'local_detection', 'B': 'stats_detection', 'F': 'graph_correction'}
+ABF_VARIANTS = ('', 'A', 'B', 'AB', 'F', 'ABF')
 RATIO = {'re2ob': EQUAL, 'sn': HOLDOUT, 'tt': HOLDOUT}
 
 
@@ -44,7 +47,14 @@ def configuration(app, direction, stable, args):
 
 def training_plans(app, args):
     """Each plan maps one training run to the selection policies evaluated on it."""
-    if args.study == 'rank-edge':
+    if args.study == 'abf':
+        for active in ABF_VARIANTS:
+            cfg = configuration(app, True, False, args)
+            cfg.pop('relative_f1_tolerance')
+            cfg.update(lambda_rank=0., rank_margin=.5, lambda_local=args.lambda_local if 'F' in active else 0.)
+            cfg['model'].update(edge_conditioned=False, **{key: flag in active for flag, key in ABF.items()})
+            yield cfg, {False: 'direction' + ('-' + active if active else '')}
+    elif args.study == 'rank-edge':
         for rank, edge in product((False, True), repeat=2):
             name = 'direction' + ('-rank' if rank else '') + ('-edge' if edge else '')
             cfg = configuration(app, True, False, args)
@@ -138,15 +148,57 @@ def run_training(root, app, cache, meta, cfg, policies, args, device):
                 raise ValueError(f'Incompatible ranking or edge settings in {run}')
             selection.update(edge_conditioned=edge, lambda_rank=cfg['lambda_rank'],
                              rank_margin=cfg['rank_margin'], **report['ranking_diagnostics'])
+        if args.study == 'abf':
+            switches = {k: cfg['model'][k] for k in ABF.values()}
+            if (any(report['model_config'][k] != enabled for k, enabled in switches.items())
+                    or report.get('lambda_local', 0.) != cfg['lambda_local']):
+                raise ValueError(f'Incompatible detection or graph correction settings in {run}')
+            selection.update(**switches, lambda_local=cfg['lambda_local'],
+                             false_positives=report['false_positives'],
+                             false_negatives=report['positive'] - round(report['positive'] * report['recall']),
+                             correction_fixes=report.get('correction_fixes'),
+                             correction_regressions=report.get('correction_regressions'))
         dump(run / 'selection.json', selection)
         print(f"{name}: epoch {epoch+1}, F1 {report['f1']:.5f}, gated Top-1 {report['gated_top1']}", flush=True)
+
+
+def abf_effects(rows):
+    """Use explicit paired contrasts because AF and BF are absent from this design."""
+    metrics = ('validation_f1', 'validation_gated_top1', 'validation_gated_mrr',
+               'precision', 'recall', 'f1', 'top1', 'gated_top1', 'gated_top3', 'gated_top5',
+               'gated_mrr', 'forward_seconds')
+    pairs, averages = [], []
+    names = ['direction' + ('-' + v if v else '') for v in ABF_VARIANTS]
+    comparisons = [('direction', name) for name in names[1:]]
+    comparisons += [('direction-A', 'direction-AB'), ('direction-B', 'direction-AB'),
+                    ('direction-AB', 'direction-ABF'), ('direction-F', 'direction-ABF')]
+    for app in sorted({r['app'] for r in rows}):
+        app_rows = [r for r in rows if r['app'] == app]
+        for fold in sorted({r['fold'] for r in app_rows}):
+            group = [r for r in app_rows if r['fold'] == fold]
+            by_name = {r['model']: r for r in group}
+            if len(group) != len(names) or set(by_name) != set(names):
+                raise ValueError(f'Incomplete or duplicate ABF variants for {app} fold {fold}')
+            for before, after in comparisons:
+                pair = dict(app=app, fold=fold, off=before, on=after)
+                for k in metrics:
+                    scale = 1 if k.endswith(('mrr', 'seconds')) else 100
+                    pair[k + ('_pp' if scale == 100 else '_delta')] = scale * (
+                        float(by_name[after][k]) - float(by_name[before][k]))
+                pairs.append(pair)
+        for before, after in comparisons:
+            group = [p for p in pairs if (p['app'], p['off'], p['on']) == (app, before, after)]
+            averages.append(dict(app=app, off=before, on=after, folds=len(group),
+                                 **{k: mean(p[k] for p in group) for k in group[0] if k.endswith(('_pp', '_delta'))}))
+    return pairs, averages
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('app', choices=(*APPS, 'all'))
-    parser.add_argument('--study', choices=['original', 'rank-edge'], default='original',
-                        help='rank-edge runs four Direction-Aware Teacher variants with fixed selection')
+    parser.add_argument('--study', choices=['original', 'rank-edge', 'abf'], default='original',
+                        help='abf compares Direction, A, B, AB, F and ABF with fixed selection')
+    parser.add_argument('--lambda-local', type=float, help='Auxiliary CE for F and ABF (default 0.3)')
     parser.add_argument('--lambda-rank', type=float, help='Ranking weight when enabled (default 0.5)')
     parser.add_argument('--rank-margin', type=float, help='Positive logit margin (default 0.5)')
     parser.add_argument('--source', help='Root of a prepared case comparison with app/fold-N directories')
@@ -165,6 +217,13 @@ def main():
             or not 0 <= args.ema_decay < 1 or not 0 < args.lambda_loc < float('inf')
             or not 0 <= args.seed < 2**32):
         parser.error('Check epochs (at least 2), batch size, tolerance, decay, localization weight and seed')
+    abf = args.study == 'abf'
+    if abf:
+        args.lambda_local = .3 if args.lambda_local is None else args.lambda_local
+        if not 0 < args.lambda_local < float('inf'):
+            parser.error('Expected a finite positive --lambda-local')
+    elif args.lambda_local is not None:
+        parser.error('--lambda-local requires --study abf')
     ranking = args.study == 'rank-edge'
     if not ranking and (args.lambda_rank is not None or args.rank_margin is not None):
         parser.error('Ranking options require --study rank-edge')
@@ -181,7 +240,11 @@ def main():
     # Audit all sources before committing to any expensive training.
     sources = {(a, f): inputs(args, a, f) for a in apps for f in folds[a]}
     settings = {k: v for k, v in vars(args).items() if k != 'resume'}
-    if not ranking:
+    if not abf:
+        settings.pop('lambda_local')
+    else:
+        settings.update(lambda_loc=1., ema_decay=0., lambda_rank=0., rank_margin=.5, tolerance=None)
+    if not ranking and not abf:
         for key in ('study', 'lambda_rank', 'rank_margin'):
             settings.pop(key)  # Support resuming runs created before the rank-edge study.
     settings.update(folds=folds, source_windows={f'{a}/{f}': v[3]['source_windows'] for (a, f), v in sources.items()})
@@ -191,7 +254,7 @@ def main():
             parser.error('Resume requires the same arguments and window manifests')
     else:
         Path('artifacts').mkdir(exist_ok=True)
-        study = 'teacher-rank-edge' if ranking else 'teacher-ablation'
+        study = {'original': 'teacher-ablation', 'rank-edge': 'teacher-rank-edge', 'abf': 'teacher-abf'}[args.study]
         out = Path(tempfile.mkdtemp(prefix=f'{args.app}-{study}.', dir='artifacts')).resolve()
         dump(out / 'settings.json', settings)
     print(f'Teacher ablation in {out}', flush=True)
@@ -208,17 +271,20 @@ def main():
             for cfg, policies in training_plans(app, args):
                 run_training(root, app, cache, meta, cfg, policies, args, device)
             collect(root, prepared, app, fold, limit, RATIO[app], models=models, teacher_only=True)
-        summary(folder, models=models, baseline='direction' if ranking else 'D0')
+        summary(folder, models=models, baseline='direction' if ranking or abf else 'D0')
         with (folder / 'comparison.csv').open() as stream:
             rows.extend(csv.DictReader(stream))
         with (folder / 'summary.csv').open() as stream:
             summaries.extend(dict(app=app, **row) for row in csv.DictReader(stream))
         write_csv(out / 'comparison.csv', rows)
         write_csv(out / 'summary.csv', summaries)
-        pairs, averages = effects(rows, factors=RANK_FACTORS if ranking else FACTORS,
-                                  prefix='direction' if ranking else None)
+        if abf:
+            pairs, averages = abf_effects(rows)
+        else:
+            pairs, averages = effects(rows, factors=RANK_FACTORS if ranking else FACTORS,
+                                      prefix='direction' if ranking else None)
         write_csv(out / 'paired_effects.csv', pairs)
-        write_csv(out / 'main_effects.csv', averages)
+        write_csv(out / ('contrast_means.csv' if abf else 'main_effects.csv'), averages)
     scores = validation_scores({a: out / a for a in apps}, folds, models)
     write_csv(out / 'validation.csv', scores)
     print(f'All comparisons completed in {out}')
