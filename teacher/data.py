@@ -15,6 +15,7 @@ import numpy as np
 import torch
 from torch_geometric.data import Data
 from . import event_split, re2ob
+from .cache_storage import create_cache
 from .edge_gru import EDGE_SEQUENCE_FEATURES, edge_sequences
 from .log_features import LogFeatures, log_tokens
 from .normalization import KPI_NORMALIZATIONS, NodeNormalizer, ServiceKPIStats
@@ -548,7 +549,7 @@ def preprocess(cfg, out, limit=0, eadro_window_cache=None, split_policy=None):
             cfg.update(event_fold=source_meta['config']['event_fold'], seed=source_meta['config']['seed'],
                        event_ratio=source_meta['config'].get('event_ratio', event_split.EQUAL))
         source_rows = json.loads((source / 'manifest.json').read_text())
-    out = Path(out); out.mkdir(parents=True,exist_ok=True)
+    out = create_cache(out)
     if (out/'manifest.json').exists():
         raise FileExistsError(f'{out}/manifest.json exists; use a fresh cache directory')
     if not (cfg['window_seconds'] > 0 and cfg['slice_seconds'] > 0 and cfg['stride_seconds'] > 0 and 0 < cfg.get('positive_overlap',1) <= 1):

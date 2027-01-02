@@ -8,6 +8,7 @@ import numpy as np
 import torch
 from torch_geometric.data import Batch, Data
 
+from teacher.cache_storage import create_cache
 from teacher.data import add_call_edges, discover, dump, interval_rows, read_run_calls
 from .data import manifest_hash
 from .model import validate_steps
@@ -91,7 +92,7 @@ class TemporalDataset(torch.utils.data.Dataset):
                 raise ValueError('Temporal cache mismatch. Use a fresh --temporal-cache directory.')
             print(f'Reusing frozen Teacher snapshots in {root}', flush=True)
         else:
-            root.mkdir(parents=True, exist_ok=True)
+            create_cache(root)
             if path.exists():
                 raise FileExistsError(f'Incomplete temporal cache in {root}. Use a fresh directory.')
             with TemporaryDirectory(dir=root) as staging:

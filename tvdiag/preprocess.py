@@ -12,6 +12,7 @@ import numpy as np
 import torch
 from torch_geometric.data import Data
 
+from teacher.cache_storage import create_cache
 from teacher.data import SNAdapter, TTAdapter, discover, dump, split_segments, window_identity
 
 from .alerts import MODALITIES, TraceDetector, historical_samples, read_instance_run, resolve_root, window_alerts
@@ -126,8 +127,7 @@ def preprocess(args):
     if dim < 1 or epochs < 1 or augment_min < 0 or not 0 < contamination <= 0.5 or min_trace_samples < 2:
         raise ValueError('Invalid TVDiag alert extraction or FastText settings')
 
-    output = Path(args.cache)
-    output.mkdir(parents=True, exist_ok=True)
+    output = create_cache(args.cache)
     if (output / 'manifest.json').exists() or (output / 'metadata.json').exists():
         raise FileExistsError(f'Cache already exists: {output}')
     all_runs = discover(cfg, output)

@@ -10,6 +10,7 @@ from torch.utils.data import Dataset
 from torch_geometric.data import Data
 
 from student.data import manifest_hash
+from teacher.cache_storage import create_cache
 from teacher.data import (WindowDataset, discover, dump, interval_rows, read_run_calls,
                           window_identity)
 
@@ -25,8 +26,7 @@ def prefix_adjacency(rows, calls, services, slice_seconds):
 
 
 def prepare(cache, output, data_root=None):
-    cache, root = Path(cache), Path(output)
-    root.mkdir(parents=True, exist_ok=True)
+    cache, root = Path(cache), create_cache(output)
     if (root / 'metadata.json').exists():
         raise FileExistsError('Use a fresh ART graph directory')
     teacher = json.loads((cache / 'metadata.json').read_text())

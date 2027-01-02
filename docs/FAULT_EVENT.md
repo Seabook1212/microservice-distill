@@ -1,5 +1,36 @@
 # Fault-event evaluation
 
+## Student-64 as a teaching assistant for Student-16
+
+```bash
+.venv/bin/python -u -m scripts.compare_student_assistant all \
+  --source artifacts/all-student-capacity.RUN_ID --device cuda
+```
+
+Use a completed capacity comparison containing widths 16 and 64. The driver
+uses the same case folds, seed 42, batch size and epoch budget as the source.
+It reads each fold's selected Student-64 LCR checkpoint, verifies its A+B
+origin and freezes it. A fresh Student-16 learns from labels and the
+assistant's localization logits, pooled context and pairwise similarities.
+The relation loss uses the same observed service pairs as direct LCR.
+The assistant and the deployed Student both consume only node sequences.
+The training-only 16 to 64 projection is excluded from the saved Student.
+
+Use `--check-only` to audit the source without training. For a smoke test
+pass `--smoke`, a smoke capacity run and its matching device. Use `tt`,
+`sn` or `re2ob` in place of `all` for one dataset. To continue, repeat the
+command with `--resume artifacts/all-student-assistant.RUN_ID`. Completed
+phases are skipped and an interrupted phase restarts.
+
+The report includes the original A+B Teacher, the Student-64 assistant,
+the supervised and direct LCR Student-16 controls, and the new
+`student-16-via-64-lcr` model. Only the last model is trained in this run.
+Its time excludes the earlier Teacher and assistant training.
+`paired_deltas.csv` and `delta_summary.csv` compare it separately with each
+Student-16 control. Filter `baseline=student-16-lcr` to measure the effect
+of switching to the assistant. Positive deltas indicate improvement, in
+percentage points for rates and raw units for MRR.
+
 ## Student width comparison with the frozen A+B Teacher
 
 Use the seed 42 ABF sweep. The driver reads the original case cache paths

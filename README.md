@@ -21,6 +21,17 @@ done
 
 Use `requirements.txt` to install only runtime dependencies. Use `requirements-dev.txt` to also install pytest.
 
+To store new experiment caches on another disk, write its absolute directory path to
+`.cache-root` in this checkout (ignored by Git). For example, run
+`printf '%s\n' /mnt/nvme_fast/fan/experiment/cache > .cache-root` on the server.
+`DISTILL_CACHE_ROOT` overrides the file for a single job. Set it to an empty string
+to use local storage for new caches. Preprocessing creates a separate directory
+for each fresh cache under the configured root and links it at the original
+`artifacts/` path. Existing directories and paths outside this project's `artifacts/`
+keep their original location. Keep using `--source` or `CACHE_DIR` to select prepared inputs.
+Removing a run directory only removes its links. Check the target with `readlink -f`
+before cleaning up unused external caches.
+
 Preprocessing and cache loading run on the CPU. Training and evaluation default to `--device auto`, which selects CUDA if PyTorch can access a GPU and otherwise selects CPU. Both commands print the selected device. Use `--device cuda` to require a GPU, or `--device cpu` to force CPU. Check CUDA from the same shell or job that will run training.
 
 ```bash

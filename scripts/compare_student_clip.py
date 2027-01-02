@@ -19,13 +19,14 @@ SUP, KD = 'clip-supervised', 'clip-lcr'
 MODELS = {SUP: 'supervised', KD: 'lcr'}
 
 
-def commands(name, run, prepared, app, checkpoint, args):
+def commands(name, run, prepared, app, checkpoint, args, *, assistant=False):
     common = ['--nodes', prepared / 'students/nodes', '--batch-size', args.batch_size, '--device', args.device]
     train = ['student.cli', 'train', *common, '--config', f'configs/student_{MODELS[name]}.json',
              '--epochs', args.epochs, '--input-clip', args.clip_bound, '--context-localization',
              '--min-validation-f1', .995, '--influence', 'off', '--output', run / 'model']
     if name == KD:
-        train += ['--cache', case_inputs(prepared, app)[0], '--teacher-checkpoint', checkpoint]
+        flag = '--assistant-checkpoint' if assistant else '--teacher-checkpoint'
+        train += ['--cache', case_inputs(prepared, app)[0], flag, checkpoint]
     test = ['student.cli', 'evaluate', *common, '--checkpoint', run / 'model/best.pt', '--output', run / 'results']
     return train, test
 

@@ -50,6 +50,26 @@ def assert_cache(ds, state):
         raise ValueError('Student/cache metadata or split manifest mismatch')
 
 
+def load_assistant(path, nodes, device):
+    model, state = load_student(path, device)
+    assert_cache(nodes, state)
+    dims, cfg = state['model_config'], state['config']
+    if (dims['hidden'] != 64 or dims['output_dim'] != 64 or not model.context_localization
+            or not state.get('teacher_checkpoint') or state.get('assistant_checkpoint')
+            or not all(cfg.get('lambda_' + k, 0) > 0 for k in ('logits', 'context', 'rel'))):
+        raise ValueError('Expected a directly LCR-distilled Student-64 assistant')
+    return model.requires_grad_(False), state
+
+
+@torch.no_grad()
+def assistant_targets(assistant, batch):
+    # Match the Teacher target interface without feeding edges or labels to the assistant.
+    out = assistant(batch.x, batch.batch, getattr(batch, 'valid_node', None))
+    return dict(h_teacher=out['h_student'], h_local=out['h_local_student'],
+                localization_logits=out['localization_logits'], node_to_window=out['node_to_window'],
+                service_id=batch.service_id, window_ids=batch.window_id)
+
+
 def train(args):
     from .distill import objective
     cfg = json.loads(Path(args.config).read_text())
@@ -105,12 +125,19 @@ def train(args):
         if graph_meta != nodes.meta or manifest_hash(args.cache) != nodes.export_meta['source_manifest_sha256']:
             raise ValueError('Graph and node caches must use identical metadata and split manifests')
     kd = any(v for k, v in weights.items() if k != 'lambda_loc')
+    assistant_path = getattr(args, 'assistant_checkpoint', None)
+    if assistant_path and (not kd or args.teacher_checkpoint or cfg.get('teacher_checkpoint')
+                           or temporal_weight or mode != 'off'):
+        raise ValueError('Use one assistant with distillation enabled, no graph Teacher, temporal or influence mode')
     teacher = None; teacher_state = {}; teacher_path = None; before = None
     if kd:
         teacher_path = args.teacher_checkpoint or cfg.get('teacher_checkpoint')
-        if not teacher_path or not args.cache:
+        if not (teacher_path or assistant_path) or not args.cache:
             raise ValueError('Distillation requires --cache and a Teacher checkpoint in config or CLI')
-        teacher, teacher_state = load_teacher(teacher_path, nodes.meta, device)
+        if assistant_path:
+            teacher, teacher_state = load_assistant(assistant_path, nodes, device)
+        else:
+            teacher, teacher_state = load_teacher(teacher_path, nodes.meta, device)
         ds = WindowDataset(args.cache, 'train', teacher_state.get('config', {}).get('static_topology', False))
         # Validate every actual training node, not just metadata or batch sizes.
         print(f'Checking graph/node alignment for {len(ds):,} training windows', flush=True)
@@ -172,7 +199,7 @@ def train(args):
             target = None
             if teacher is not None:
                 with torch.no_grad():
-                    target = teacher(batch)
+                    target = assistant_targets(teacher, batch) if assistant_path else teacher(batch)
             opt.zero_grad()
             output = model(batch.x, batch.batch, valid, temporal_steps=steps)
             loss, terms, n = objective(output, batch, weights, target, temperature, cfg.get('directed'),
@@ -208,6 +235,7 @@ def train(args):
             torch.save(dict(kind='student', model=model.state_dict(), model_config=model_cfg,
                             threshold=threshold, metadata=nodes.meta, config=cfg, epoch=epoch,
                             validation=report, manifest_sha256=nodes.export_meta['source_manifest_sha256'],
+                            assistant_checkpoint=str(assistant_path) if assistant_path else None,
                             teacher_checkpoint=str(teacher_path) if teacher_path else None), out / 'best.pt')
     if device.type == 'cuda':
         torch.cuda.synchronize(device)
@@ -217,6 +245,7 @@ def train(args):
         raise AssertionError('Frozen Teacher changed during Student training')
     dump(out / 'history.json', history)
     dump(out / 'training_audit.json', dict(teacher_used=kd, teacher_unchanged=unchanged,
+                                         assistant_checkpoint=str(assistant_path) if assistant_path else None,
                                          context_projection_parameters=0 if projection is None else sum(
                                              p.numel() for p in projection.parameters()),
                                          training_seconds=training_seconds, prefix_seconds=prefix_seconds,
@@ -301,6 +330,7 @@ def main():
     p.add_argument('--config', default=DEFAULT_CONFIG, help='Training config (default: configs/student_lcr.json)')
     p.add_argument('--cache'); p.add_argument('--nodes')
     p.add_argument('--output', required=True); p.add_argument('--checkpoint'); p.add_argument('--teacher-checkpoint')
+    p.add_argument('--assistant-checkpoint', help='Use a frozen LCR Student-64 as the training Teacher')
     p.add_argument('--epochs', type=int); p.add_argument('--batch-size', type=int)
     p.add_argument('--width', type=int, help='Set both Student hidden and output dimensions for training')
     p.add_argument('--input-clip', type=float, help='Clip only service-zscore KPI inputs to +/- this bound (0 disables)')
@@ -318,6 +348,8 @@ def main():
     p.add_argument('--input'); p.add_argument('--top-k', type=int, default=5)
     p.add_argument('--unnormalized', action='store_true', help='Input uses the checkpoint cache representation before z-score normalization')
     args = p.parse_args()
+    if args.assistant_checkpoint and args.command != 'train':
+        p.error('--assistant-checkpoint only applies to train')
     if args.width is not None and (args.command != 'train' or args.width < 1):
         p.error('--width requires train and a positive integer')
     if args.input_clip is not None:

@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 import torch
 from torch_geometric.data import Data
+from teacher.cache_storage import create_cache
 from teacher.data import WindowDataset, check_cache_protocol, dump
 
 
@@ -12,8 +13,7 @@ def manifest_hash(root):
 
 def export_nodes(cache, output):
     """Offline conversion only: subsequent Student runs never read graph files."""
-    root = Path(output)
-    root.mkdir(parents=True, exist_ok=True)
+    root = create_cache(output)
     if (root / 'metadata.json').exists():
         raise FileExistsError('Use a fresh node cache directory')
     rows = json.loads((Path(cache) / 'manifest.json').read_text())

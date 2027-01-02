@@ -10,6 +10,7 @@ import torch
 from torch.utils.data import Dataset
 
 from teacher import event_split, re2ob
+from teacher.cache_storage import create_cache
 from teacher.data import (MATCHED_WINDOW_POLICIES, METRICS, SNAdapter, TTAdapter,
                           VALIDATION_FRACTION_OF_DEVELOPMENT, check_cache_protocol, discover,
                           dump, interval_rows, matched_windows, metric_names, plan_windows, protocol_config,
@@ -145,8 +146,7 @@ def preprocess(cfg, output, limit, maximum, backend, window_cache=None,
     is_ob = cfg['app'] == re2ob.APP
     policy = re2ob.POLICY if is_ob else 'upstream-random'
     estimate = backend_for(backend)
-    root = Path(output)
-    root.mkdir(parents=True, exist_ok=True)
+    root = create_cache(output)
     if (root / 'metadata.json').exists():
         raise FileExistsError('Use a fresh Eadro cache directory')
     cfg = protocol_config(cfg, 're2ob' if is_ob else 'eadro')
