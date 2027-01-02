@@ -128,7 +128,7 @@ def temporal_loss(student, teacher, valid, mode):
 
 def objective(output, batch, weights, target=None, temperature=2.0, directed_options=None,
               influence='off', influence_strength=DEFAULT_STRENGTH, influence_stats=None,
-              temporal_mode='off'):
+              temporal_mode='off', context_projection=None):
     supervised, det, loc, nloc = loss_fn(output, batch, weights['lambda_loc'])
     zero = output['h_student'].sum() * 0
     representation, relation, logits, context = zero, zero, zero, zero
@@ -179,7 +179,10 @@ def objective(output, batch, weights, target=None, temperature=2.0, directed_opt
             )
         if context_weight:
             teacher_context = pool_context(teacher, batch.batch, valid, batch.num_graphs)
-            student_context = output['graph_context']
+            # Only the context loss uses the adapter. Rank, relation and both
+            # deployment heads always consume the Student's native features.
+            student_context = (output['graph_context'] if context_projection is None else
+                               pool_context(context_projection(student), batch.batch, valid, batch.num_graphs))
             if student_context.shape != teacher_context.shape:
                 raise ValueError('Context distillation requires matching pooled dimensions')
             distance = F.normalize(student_context, dim=-1) - F.normalize(teacher_context, dim=-1)

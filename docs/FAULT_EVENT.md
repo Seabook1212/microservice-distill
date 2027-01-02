@@ -1,5 +1,81 @@
 # Fault-event evaluation
 
+## Student width comparison with the frozen A+B Teacher
+
+Use the seed 42 ABF sweep. The driver reads the original case cache paths
+from its settings and checks each fold's fixed `direction-AB` checkpoint.
+
+```bash
+.venv/bin/python -u -m scripts.compare_student_capacity all \
+  --teacher-run artifacts/all-teacher-abf.RUN_ID \
+  --reuse-supervised64 artifacts/all-student-clip.RUN_ID \
+  --device cuda --epochs 20 --batch-size 16 --widths 32 16 8 64
+```
+
+The optional `--reuse-supervised64` reads compatible supervised controls
+from the clipped TT/SN run and the three-fold RE2-OB case run. This leaves
+91 new training runs across 13 folds. Omit it to train all 104 Students.
+Use `tt`, `sn` or `re2ob` for one dataset. To run small widths only, omit
+the reuse option and pass a subset such as `--widths 16 8`.
+
+Add `--check-only` to validate inputs without GPU training. For a smoke
+test use a reduced ABF run with its matching device, `--smoke --epochs 2`
+and no reuse option. After interruption repeat the original command with
+`--resume artifacts/all-student-capacity.RUN_ID`. Completed training and
+test phases are reused. Interrupted phases restart from the beginning.
+
+Each width sets both `hidden` and `output_dim` on the same Student.
+The single-run equivalent is `student.cli train --width 16` with the usual
+training options. All widths use KPI clipping at ±20 and context localization.
+LCR matches localization logits, pooled context and service relations.
+For smaller Students a training-only linear layer projects each service
+to 64 dimensions before the context loss pools valid services. The ranking
+and detection heads use the original width. The adapter is optimized with
+the Student and omitted from the deployed checkpoint. Its size is recorded
+in `model/training_audit.json`.
+
+`comparison.csv` includes the Teacher and both Students at each width.
+`summary.csv` gives per-dataset means and sample standard deviations over
+folds. `paired_deltas.csv` and `delta_summary.csv` report LCR minus supervised
+at matching widths, in percentage points for rates and raw units for MRR.
+The latter also counts folds with a strictly positive change. Teacher and
+reused control times are historical. New Student phase times include process
+startup and data loading. Compare forward times separately.
+
+## Paired training seeds for Direction and Direction + A+B
+
+Keep the case assignments fixed at split seed 42. Train both variants for
+each training seed on five TT folds, five SN folds and three RE2-OB folds.
+A+B adds the local and statistics inputs to the detection head. Both
+variants use the fixed checkpoint rule from the ABF study below.
+
+```bash
+.venv/bin/python -u -m scripts.compare_teacher_seeds all \
+  --source artifacts/all-cases.RUN_ID \
+  --re2ob-source artifacts/re2ob-three-fold.RUN_ID \
+  --reuse-abf artifacts/all-teacher-abf.RUN_ID \
+  --device cuda --seeds 42 123 2026 --epochs 20 --batch-size 16
+```
+
+The optional `--reuse-abf` reads both matching variants for one seed from
+a completed ABF sweep. This saves 26 of 78 training runs. Omit it to train
+all seeds. Add `--check-only` to audit inputs without training. For a quick
+check, use `--smoke` with reduced caches and a matching smoke reference or
+omit the reference. To continue a run, repeat the same command with
+`--resume artifacts/all-teacher-seeds.RUN_ID`. Completed phases are reused.
+An interrupted training phase restarts from epoch 1.
+
+The output directory contains `comparison.csv` for individual runs and
+`paired_folds.csv` for A+B minus Direction on each seed and fold.
+`seed_summary.csv` averages folds equally within each dataset and seed.
+The macro row averages datasets equally. `seed_deltas.csv` gives the
+corresponding paired changes. In `stability.csv`, means and sample standard
+deviations are across seeds. Scores use raw units. Changes in rates use
+percentage points, while MRR and time changes use raw units and seconds.
+Positive, tied and negative counts refer to the sign of the change.
+When reusing the screening seed, inspect `scope=fresh` for the remaining
+seeds and `scope=all` for the full comparison.
+
 ## Direction-Aware Teacher detection and graph correction
 
 Run the six variants on the existing three-fold RE2-OB case caches.

@@ -52,12 +52,20 @@ def inputs(prepared, app, checkpoint, meta, bound, *, direction=False):
     return parameter_digest(teacher), nodes['source_manifest_sha256'], width
 
 
-def verify(run, name, args, digest, manifest, width, *, write_selection=True):
+def verify(run, name, args, digest, manifest, width, *, write_selection=True, student_width=None):
     kd = name == KD
     model, state = load_student(run / 'model/best.pt', 'cpu')
     audit = read(run / 'model/training_audit.json')
     report = read(run / 'results/evaluation.json')
     history = read(run / 'model/history.json')
+    if student_width is not None:
+        dims = state['model_config']
+        if (dims['hidden'] != student_width or dims['output_dim'] != student_width
+                or state['config']['min_validation_f1'] != .995
+                or report['parameters'] != sum(p.numel() for p in model.parameters())
+                or audit.get('context_projection_parameters', 0) != (
+                    (student_width + 1) * 64 if kd and student_width != 64 else 0)):
+            raise ValueError(f'Unexpected Student size or context projection in {run}')
     weights = [report['lambda_' + k] for k in ('logits', 'context', 'rel', 'repr', 'directed', 'temporal')]
     if (audit['teacher_used'] != kd or not audit['teacher_unchanged']
             or audit['teacher_digest'] != (digest if kd else None) or weights != [int(kd)] * 3 + [0] * 3
@@ -69,10 +77,12 @@ def verify(run, name, args, digest, manifest, width, *, write_selection=True):
             or report['batch_size'] != args.batch_size or report['device'] != args.device
             or report['threshold'] != state['threshold'] or report['checkpoint_epoch'] != state['epoch']):
         raise ValueError(f'Inconsistent Student training or checkpoint in {run}')
-    if kd:
-        config = read(Path('configs/student_lcr.json'))
+    if kd or student_width is not None:
+        config = read(Path(f'configs/student_{MODELS[name]}.json'))
+        if student_width is not None:
+            config['model'].update(hidden=student_width, output_dim=student_width)
         if any(state['config'].get(k) != v for k, v in config.items() if k not in ('epochs', 'batch_size')):
-            raise ValueError(f'LCR settings differ in {run}')
+            raise ValueError(f'{name} settings differ in {run}')
     if write_selection:
         val = state['validation']
         dump(run / 'selection.json', dict(input_clip=model.input_clip, kpi_width=width,

@@ -45,15 +45,22 @@ def configuration(app, direction, stable, args):
     return cfg
 
 
+def abf_plan(app, args, active):
+    """Build one fixed-selection plan for both the ABF sweep and its seed repeats."""
+    if active not in ABF_VARIANTS:
+        raise ValueError(f'Unknown ABF variant {active}')
+    cfg = configuration(app, True, False, args)
+    cfg.pop('relative_f1_tolerance')
+    cfg.update(lambda_rank=0., rank_margin=.5, lambda_local=args.lambda_local if 'F' in active else 0.)
+    cfg['model'].update(edge_conditioned=False, **{key: flag in active for flag, key in ABF.items()})
+    return cfg, {False: 'direction' + ('-' + active if active else '')}
+
+
 def training_plans(app, args):
     """Each plan maps one training run to the selection policies evaluated on it."""
     if args.study == 'abf':
         for active in ABF_VARIANTS:
-            cfg = configuration(app, True, False, args)
-            cfg.pop('relative_f1_tolerance')
-            cfg.update(lambda_rank=0., rank_margin=.5, lambda_local=args.lambda_local if 'F' in active else 0.)
-            cfg['model'].update(edge_conditioned=False, **{key: flag in active for flag, key in ABF.items()})
-            yield cfg, {False: 'direction' + ('-' + active if active else '')}
+            yield abf_plan(app, args, active)
     elif args.study == 'rank-edge':
         for rank, edge in product((False, True), repeat=2):
             name = 'direction' + ('-rank' if rank else '') + ('-edge' if edge else '')

@@ -53,6 +53,8 @@ def assert_cache(ds, state):
 def train(args):
     from .distill import objective
     cfg = json.loads(Path(args.config).read_text())
+    if getattr(args, 'width', None) is not None:
+        cfg.setdefault('model', {}).update(hidden=args.width, output_dim=args.width)
     temporal_mode = getattr(args, 'temporal_mode', None) or cfg.get('temporal_mode', 'off')
     if temporal_mode not in temporal.MODES:
         raise ValueError('Expected temporal_mode off, state or delta')
@@ -129,16 +131,24 @@ def train(args):
     # Teacher construction consumes RNG; reset so all ablations share initialization.
     torch.manual_seed(seed); random.seed(seed); np.random.seed(seed)
     model = Student(**model_cfg).to(device)
-    align_features = weights['lambda_repr'] or weights['lambda_context'] or temporal_weight
-    if align_features and model_cfg['output_dim'] != teacher_state['model_config'].get('hidden', 64):
-        raise ValueError('Student output_dim must equal Teacher hidden for representation, context or temporal distillation')
+    teacher_dim = teacher_state.get('model_config', {}).get('hidden', 64)
+    projection = None
+    parameters = list(model.parameters())
+    if model_cfg['output_dim'] != teacher_dim:
+        if weights['lambda_repr'] or temporal_weight:
+            raise ValueError('Student output_dim must equal Teacher hidden for representation or temporal distillation')
+        if weights['lambda_context']:
+            # Created after Student initialization and excluded from its inference checkpoint.
+            projection = torch.nn.Linear(model_cfg['output_dim'], teacher_dim).to(device)
+            parameters.extend(projection.parameters())
     if weights['lambda_directed'] and model_cfg['hidden'] != model_cfg['output_dim']:
         raise ValueError('Directed distillation requires Student hidden == output_dim')
-    opt = torch.optim.AdamW(model.parameters(), lr=cfg.get('lr', .001))
+    opt = torch.optim.AdamW(parameters, lr=cfg.get('lr', .001))
     batch_size = args.batch_size if args.batch_size is not None else cfg.get('batch_size', 16)
     epochs = args.epochs if args.epochs is not None else cfg.get('epochs', 20)
     if batch_size < 1 or epochs < 1:
         raise ValueError('Batch size and epoch count must be positive')
+    cfg.update(batch_size=batch_size, epochs=epochs)
     prefix_seconds = 0.
     if temporal_weight:
         start = time.perf_counter()
@@ -166,10 +176,10 @@ def train(args):
             opt.zero_grad()
             output = model(batch.x, batch.batch, valid, temporal_steps=steps)
             loss, terms, n = objective(output, batch, weights, target, temperature, cfg.get('directed'),
-                                       mode, strength, influence_stats, temporal_mode)
+                                       mode, strength, influence_stats, temporal_mode, context_projection=projection)
             if not torch.isfinite(loss):
                 raise ValueError('Nonfinite Student loss')
-            loss.backward(); torch.nn.utils.clip_grad_norm_(model.parameters(), 5); opt.step(); updates += 1
+            loss.backward(); torch.nn.utils.clip_grad_norm_(parameters, 5); opt.step(); updates += 1
             for key, term in terms.items():
                 sums[key] = sums.get(key, 0.) + float(term.detach()) * n[key]
                 counts[key] = counts.get(key, 0) + n[key]
@@ -207,6 +217,8 @@ def train(args):
         raise AssertionError('Frozen Teacher changed during Student training')
     dump(out / 'history.json', history)
     dump(out / 'training_audit.json', dict(teacher_used=kd, teacher_unchanged=unchanged,
+                                         context_projection_parameters=0 if projection is None else sum(
+                                             p.numel() for p in projection.parameters()),
                                          training_seconds=training_seconds, prefix_seconds=prefix_seconds,
                                          input_clip=model.input_clip, kpi_width=model.kpi_width,
                                          temporal_mode=temporal_mode, temporal_steps=steps, lambda_temporal=temporal_weight,
@@ -290,6 +302,7 @@ def main():
     p.add_argument('--cache'); p.add_argument('--nodes')
     p.add_argument('--output', required=True); p.add_argument('--checkpoint'); p.add_argument('--teacher-checkpoint')
     p.add_argument('--epochs', type=int); p.add_argument('--batch-size', type=int)
+    p.add_argument('--width', type=int, help='Set both Student hidden and output dimensions for training')
     p.add_argument('--input-clip', type=float, help='Clip only service-zscore KPI inputs to +/- this bound (0 disables)')
     p.add_argument('--influence', choices=influence.MODES, help='Training-only weighting of P and R')
     p.add_argument('--influence-strength', type=float, help='Nonnegative strength, zero restores uniform weights')
@@ -305,6 +318,8 @@ def main():
     p.add_argument('--input'); p.add_argument('--top-k', type=int, default=5)
     p.add_argument('--unnormalized', action='store_true', help='Input uses the checkpoint cache representation before z-score normalization')
     args = p.parse_args()
+    if args.width is not None and (args.command != 'train' or args.width < 1):
+        p.error('--width requires train and a positive integer')
     if args.input_clip is not None:
         if args.command != 'train':
             p.error('--input-clip only applies to train; inference uses the checkpoint')
